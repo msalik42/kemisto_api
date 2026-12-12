@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { openingHoursSchema } from "./openingHours.js";
 import { validSlug } from "./tenancy.js";
 import {
   medicineSchema,
@@ -40,6 +41,8 @@ export const storePatch = pharmacySchema
   .partial()
   .extend({
     logo: image.optional(),
+    storePhoto: image.optional(),
+    openingHours: openingHoursSchema.nullable().optional(),
     template: z.enum(designNames).optional(),
     plan: z.enum(["Starter", "Professional", "Business"]).optional(),
     domain: z

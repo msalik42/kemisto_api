@@ -33,6 +33,8 @@ const settingDefaults = {
   template: "Emerald Healthcare",
   plan: "Starter",
   logo: "",
+  storePhoto: "",
+  openingHours: null,
   sync: {
     software: "",
     connected: false,
@@ -240,7 +242,15 @@ export async function applyBusinessCommands(account, payload) {
       if (op.kind === "store.update") {
         const input = storePatch.parse(op.data),
           settings = { ...settingDefaults, ...(store.settings || {}) };
-        const { logo, template, plan, domain, ...profile } = input;
+        const {
+          logo,
+          storePhoto,
+          openingHours,
+          template,
+          plan,
+          domain,
+          ...profile
+        } = input;
         if (
           input.published &&
           (!(profile.address ?? store.address) ||
@@ -248,6 +258,8 @@ export async function applyBusinessCommands(account, payload) {
         )
           throw fail(422, "Add an address and phone number before publishing.");
         if (logo !== undefined) settings.logo = logo;
+        if (storePhoto !== undefined) settings.storePhoto = storePhoto;
+        if (openingHours !== undefined) settings.openingHours = openingHours;
         if (template !== undefined) settings.template = template;
         if (plan !== undefined && plan !== settings.plan) {
           if (account.role !== "Owner")

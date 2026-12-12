@@ -239,6 +239,119 @@ test(
       let state = (await call("/business/state", "GET", undefined, a.cookie))
         .data;
       const storeId = state.data.stores[0].id;
+      // A branch photo persists through the business API and is exposed publicly.
+      const photo =
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1sAAAAASUVORK5CYII=";
+      const badPhoto = await call(
+        "/business/commands",
+        "POST",
+        {
+          revision: state.revision,
+          operations: [
+            {
+              kind: "store.update",
+              storeId,
+              data: { storePhoto: "data:image/svg+xml;base64,PHN2Zz4=" },
+            },
+          ],
+        },
+        a.cookie,
+      );
+      assert.equal(badPhoto.status, 422);
+      const savedPhoto = await call(
+        "/business/commands",
+        "POST",
+        {
+          revision: state.revision,
+          operations: [
+            {
+              kind: "store.update",
+              storeId,
+              data: { storePhoto: photo, template: "Clinical Blue" },
+            },
+          ],
+        },
+        a.cookie,
+      );
+      assert.equal(savedPhoto.status, 200);
+      let publicPhoto = (await call("/public/stores/" + a.slug)).data;
+      assert.equal(publicPhoto.store.storePhoto, photo);
+      assert.equal(publicPhoto.store.template, "Clinical Blue");
+      state = (await call("/business/state", "GET", undefined, a.cookie)).data;
+      assert.equal(state.data.stores[0].storePhoto, photo);
+      const removedPhoto = await call(
+        "/business/commands",
+        "POST",
+        {
+          revision: state.revision,
+          operations: [
+            { kind: "store.update", storeId, data: { storePhoto: "" } },
+          ],
+        },
+        a.cookie,
+      );
+      assert.equal(removedPhoto.status, 200);
+      assert.equal(
+        (await call("/public/stores/" + a.slug)).data.store.storePhoto,
+        "",
+      );
+      state = (await call("/business/state", "GET", undefined, a.cookie)).data;
+      const weeklyHours = {
+        timezone: "Asia/Kolkata",
+        days: Array.from({ length: 7 }, (_, day) => ({
+          day,
+          status: day === 6 ? "closed" : "open",
+          periods:
+            day === 6
+              ? []
+              : [{ open: "09:00", close: "21:00", nextDay: false }],
+        })),
+      };
+      const savedHours = await call(
+        "/business/commands",
+        "POST",
+        {
+          revision: state.revision,
+          operations: [
+            {
+              kind: "store.update",
+              storeId,
+              data: { openingHours: weeklyHours },
+            },
+          ],
+        },
+        a.cookie,
+      );
+      assert.equal(savedHours.status, 200);
+      assert.deepEqual(
+        (await call("/public/stores/" + a.slug)).data.store.openingHours,
+        weeklyHours,
+      );
+      assert.equal((await call("/public/stores/" + b.slug)).status, 404);
+      state = (await call("/business/state", "GET", undefined, a.cookie)).data;
+      assert.deepEqual(state.data.stores[0].openingHours, weeklyHours);
+      const invalidHours = structuredClone(weeklyHours);
+      invalidHours.days[0].periods[0].close = "08:00";
+      assert.equal(
+        (
+          await call(
+            "/business/commands",
+            "POST",
+            {
+              revision: state.revision,
+              operations: [
+                {
+                  kind: "store.update",
+                  storeId,
+                  data: { openingHours: invalidHours },
+                },
+              ],
+            },
+            a.cookie,
+          )
+        ).status,
+        422,
+      );
       const otherStore = (
         await call("/business/state", "GET", undefined, b.cookie)
       ).data.data.stores[0].id;

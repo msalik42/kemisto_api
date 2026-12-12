@@ -3,6 +3,7 @@ import { Pharmacy, Medicine, Licence, Pharmacist } from "../models/index.js";
 import { pagination } from "../utils/validation.js";
 import { validSlug } from "../utils/tenancy.js";
 import { fail } from "../utils/response.js";
+const PUBLIC_STOCK_PAGE_SIZE = 8;
 export const getStore = async (req, res) => {
   if (!validSlug(req.params.slug)) throw fail(404, "Pharmacy not found.");
   const pharmacy = await Pharmacy.findOne({
@@ -29,9 +30,12 @@ export const getStore = async (req, res) => {
     Medicine.findAndCountAll({
       where,
       attributes: ["id", "name", "pack", "quantity", "price"],
-      limit: 30,
-      offset: (page - 1) * 30,
-      order: [["name", "ASC"]],
+      limit: PUBLIC_STOCK_PAGE_SIZE,
+      offset: (page - 1) * PUBLIC_STOCK_PAGE_SIZE,
+      order: [
+        ["name", "ASC"],
+        ["id", "ASC"],
+      ],
     }),
     Licence.findAll({
       where: { pharmacyId: pharmacy.id, visible: true },
@@ -46,6 +50,8 @@ export const getStore = async (req, res) => {
   delete store.id;
   store.template = store.settings?.template || "Emerald Healthcare";
   store.logo = store.settings?.logo || "";
+  store.storePhoto = store.settings?.storePhoto || "";
+  store.openingHours = store.settings?.openingHours || null;
   delete store.settings;
   res.json({
     store,
@@ -58,6 +64,7 @@ export const getStore = async (req, res) => {
     })),
     total: stock.count,
     page,
+    pageSize: PUBLIC_STOCK_PAGE_SIZE,
     licences,
     pharmacists,
   });

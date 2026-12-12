@@ -42,10 +42,20 @@ export const designNames = [
   "Coastal Sky",
   "Slate Studio",
 ];
+export const slugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(63)
+  .refine(
+    validSlug,
+    "Use 1-63 lowercase letters, numbers or hyphens. Start and end with a letter or number, and avoid reserved names.",
+  );
 export const prices = { Starter: 999, Professional: 1999, Business: 3999 };
 export const storePatch = pharmacySchema
   .partial()
   .extend({
+    slug: slugSchema.optional(),
     logo: image.optional(),
     storePhoto: image.optional(),
     openingHours: openingHoursSchema.nullable().optional(),

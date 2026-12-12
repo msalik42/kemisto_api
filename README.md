@@ -38,6 +38,7 @@ No public endpoint creates superadmin accounts. Provision one on the server by s
 | POST | /business/commands | Atomic, authorized business mutations |
 | GET | /business/analytics?storeId=1&days=7 | Recorded website activity |
 | GET | /business/domain?storeId=1 | Domain DNS challenge |
+| GET | /business/subdomain?storeId=1&slug=example | Owner-only subdomain availability check |
 | POST | /business/domain | Verify ownership TXT record |
 | POST | /business/agent | Issue or revoke a branch-scoped agent credential |
 | POST | /agent/inventory | Idempotent authenticated inventory upload |
@@ -104,3 +105,5 @@ Security references:
 - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
 - https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
 - https://sequelize.org/docs/v6/other-topics/transactions/
+
+Owner-only store.update accepts slug for changing the public subdomain. Names are normalized, checked against reserved names and rechecked for uniqueness when saved. GET /business/subdomain checks availability without reserving a name or revealing the owning business. Database uniqueness prevents competing stores from claiming one address.

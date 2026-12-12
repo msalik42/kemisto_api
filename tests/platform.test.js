@@ -386,6 +386,157 @@ test(
       const otherStore = (
         await call("/business/state", "GET", undefined, b.cookie)
       ).data.data.stores[0].id;
+      assert.equal(
+        (
+          await call(
+            "/business/subdomain?storeId=" + storeId + "&slug=" + a.slug,
+          )
+        ).status,
+        401,
+      );
+      const checkAddress = async (slug, account = a, id = storeId) =>
+        call(
+          "/business/subdomain?" + new URLSearchParams({ storeId: id, slug }),
+          "GET",
+          undefined,
+          account.cookie,
+        );
+      assert.equal((await checkAddress(a.slug)).data.current, true);
+      assert.equal((await checkAddress(b.slug)).data.available, false);
+      assert.equal((await checkAddress("admin")).status, 422);
+      assert.equal((await checkAddress("invalid.slug")).status, 422);
+      assert.equal((await checkAddress(a.slug, a, otherStore)).status, 404);
+      const newAddress = prefix + "-new-address";
+      assert.equal((await checkAddress(newAddress)).data.available, true);
+      assert.equal(
+        (
+          await call(
+            "/business/commands",
+            "POST",
+            {
+              revision: state.revision,
+              operations: [
+                { kind: "store.update", storeId, data: { slug: b.slug } },
+              ],
+            },
+            a.cookie,
+          )
+        ).status,
+        409,
+      );
+      assert.equal(
+        (
+          await call(
+            "/business/commands",
+            "POST",
+            {
+              revision: state.revision,
+              operations: [
+                { kind: "store.update", storeId, data: { slug: newAddress } },
+              ],
+            },
+            a.cookie,
+          )
+        ).status,
+        200,
+      );
+      assert.equal((await call("/public/stores/" + newAddress)).status, 200);
+      assert.equal((await call("/public/stores/" + a.slug)).status, 404);
+      assert.equal(
+        (await checkAddress(newAddress, b, otherStore)).data.available,
+        false,
+      );
+      state = (await call("/business/state", "GET", undefined, a.cookie)).data;
+      assert.equal(state.data.stores[0].slug, newAddress);
+      assert.equal(
+        (
+          await call(
+            "/business/commands",
+            "POST",
+            {
+              revision: state.revision,
+              operations: [
+                { kind: "store.update", storeId, data: { slug: a.slug } },
+              ],
+            },
+            a.cookie,
+          )
+        ).status,
+        200,
+      );
+      state = (await call("/business/state", "GET", undefined, a.cookie)).data;
+      assert.equal((await call("/public/stores/" + a.slug)).status, 200);
+      const raceAddress = prefix + "-race";
+      const otherState = (
+        await call("/business/state", "GET", undefined, b.cookie)
+      ).data;
+      assert.equal((await checkAddress(raceAddress)).data.available, true);
+      assert.equal(
+        (await checkAddress(raceAddress, b, otherStore)).data.available,
+        true,
+      );
+      const claims = await Promise.all([
+        call(
+          "/business/commands",
+          "POST",
+          {
+            revision: state.revision,
+            operations: [
+              { kind: "store.update", storeId, data: { slug: raceAddress } },
+            ],
+          },
+          a.cookie,
+        ),
+        call(
+          "/business/commands",
+          "POST",
+          {
+            revision: otherState.revision,
+            operations: [
+              {
+                kind: "store.update",
+                storeId: otherStore,
+                data: { slug: raceAddress },
+              },
+            ],
+          },
+          b.cookie,
+        ),
+      ]);
+      assert.deepEqual(
+        claims.map((result) => result.status).sort(),
+        [200, 409],
+      );
+      for (const [account, id] of [
+        [a, storeId],
+        [b, otherStore],
+      ]) {
+        const fresh = (
+          await call("/business/state", "GET", undefined, account.cookie)
+        ).data;
+        if (fresh.data.stores[0].slug !== account.slug)
+          assert.equal(
+            (
+              await call(
+                "/business/commands",
+                "POST",
+                {
+                  revision: fresh.revision,
+                  operations: [
+                    {
+                      kind: "store.update",
+                      storeId: id,
+                      data: { slug: account.slug },
+                    },
+                  ],
+                },
+                account.cookie,
+              )
+            ).status,
+            200,
+          );
+      }
+      state = (await call("/business/state", "GET", undefined, a.cookie)).data;
       const medicine = {
         name: "Atomic medicine",
         sku: "ATOMIC",
@@ -610,6 +761,19 @@ test(
       assert.equal(
         (
           await call(
+            "/business/subdomain?" +
+              new URLSearchParams({ storeId, slug: a.slug }),
+            "GET",
+            undefined,
+            member.cookie,
+          )
+        ).status,
+        403,
+      );
+
+      assert.equal(
+        (
+          await call(
             "/business/commands",
             "POST",
             {
@@ -628,6 +792,46 @@ test(
           .status,
         403,
       );
+      await memberAccount.update({ role: "Manager" });
+      try {
+        assert.equal(
+          (
+            await call(
+              "/business/subdomain?" +
+                new URLSearchParams({ storeId, slug: a.slug }),
+              "GET",
+              undefined,
+              member.cookie,
+            )
+          ).status,
+          403,
+        );
+        const managerState = (
+          await call("/business/state", "GET", undefined, member.cookie)
+        ).data;
+        assert.equal(
+          (
+            await call(
+              "/business/commands",
+              "POST",
+              {
+                revision: managerState.revision,
+                operations: [
+                  {
+                    kind: "store.update",
+                    storeId,
+                    data: { slug: prefix + "-manager" },
+                  },
+                ],
+              },
+              member.cookie,
+            )
+          ).status,
+          403,
+        );
+      } finally {
+        await memberAccount.update({ role: "Viewer" });
+      }
       assert.equal(
         (
           await call("/platform/auth/login", "POST", {

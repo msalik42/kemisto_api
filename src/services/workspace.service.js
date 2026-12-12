@@ -176,6 +176,7 @@ export async function workspaceState(account, platform = false, transaction) {
   return {
     data,
     revision: business?.revision ?? 0,
+    websiteBaseDomain: process.env.BASE_DOMAIN || "kemisto.com",
     user: {
       id: id(account),
       email: account.email,
@@ -257,6 +258,23 @@ export async function applyBusinessCommands(account, payload) {
             !(profile.phone ?? store.phone))
         )
           throw fail(422, "Add an address and phone number before publishing.");
+        if (profile.slug !== undefined && profile.slug !== store.slug) {
+          if (account.role !== "Owner")
+            throw fail(
+              403,
+              "Only the business owner can change the website address.",
+            );
+          const taken = await Pharmacy.findOne({
+            where: { slug: profile.slug },
+            attributes: ["id"],
+            transaction,
+          });
+          if (taken)
+            throw fail(
+              409,
+              "That website address is already taken. Check another subdomain.",
+            );
+        }
         if (logo !== undefined) settings.logo = logo;
         if (storePhoto !== undefined) settings.storePhoto = storePhoto;
         if (openingHours !== undefined) settings.openingHours = openingHours;

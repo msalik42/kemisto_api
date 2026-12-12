@@ -1,0 +1,16 @@
+import { Router } from "express";
+import AuthController from "../controllers/AuthController.js";
+import authenticate from "../config/authenticate.js";
+import { authLimiter, recoveryLimiter } from "../config/rateLimiters.js";
+import AccountController from "../controllers/AccountController.js";
+const account = AccountController("business");
+const router = Router();
+const controller = AuthController();
+router.post("/register", authLimiter, controller.register);
+router.post("/login", authLimiter, controller.login);
+router.post("/change-password", authenticate, authLimiter, account.change);
+router.get("/me", authenticate, controller.me);
+router.post("/forgot-password", recoveryLimiter, account.forgot);
+router.post("/reset-password", authLimiter, account.reset);
+router.post("/logout", authenticate, controller.logout);
+export default router;

@@ -1,0 +1,414 @@
+import { Op } from "sequelize";
+import { randomBytes } from "node:crypto";
+import db from "../config/database.js";
+import {
+  Business,
+  Pharmacy,
+  User,
+  Medicine,
+  Licence,
+  Pharmacist,
+  SupportTicket,
+  AuditEvent,
+  Invoice,
+  Session,
+} from "../models/index.js";
+import { fail } from "../utils/response.js";
+import {
+  branchSchema,
+  storePatch,
+  resources,
+  staffSchema,
+  ticketSchema,
+  prices,
+  batchSchema,
+} from "../utils/workspaceValidation.js";
+import { hashPassword } from "../utils/password.js";
+const Models = {
+  medicines: Medicine,
+  licences: Licence,
+  pharmacists: Pharmacist,
+};
+const settingDefaults = {
+  template: "Emerald Healthcare",
+  plan: "Starter",
+  logo: "",
+  sync: {
+    software: "",
+    connected: false,
+    automatic: false,
+    last: "",
+    status: "Not connected",
+  },
+};
+const id = (row) => String(row.id);
+export async function workspaceState(account, platform = false, transaction) {
+  const stores = await Pharmacy.findAll({
+    where: platform ? {} : { businessId: account.businessId },
+    order: [["id", "ASC"]],
+    transaction,
+  });
+  const pharmacyIds = stores.map((s) => s.id),
+    where = { pharmacyId: { [Op.in]: pharmacyIds } };
+  const [medicines, licences, pharmacists, staff, tickets, invoices, activity] =
+    await Promise.all([
+      Medicine.findAll({ where, transaction }),
+      Licence.findAll({ where, transaction }),
+      Pharmacist.findAll({ where, transaction }),
+      User.findAll({
+        where: platform ? {} : { businessId: account.businessId },
+        attributes: [
+          "id",
+          "name",
+          "email",
+          "role",
+          "status",
+          "businessId",
+          "pharmacyId",
+        ],
+        transaction,
+      }),
+      SupportTicket.findAll({
+        where,
+        order: [["createdAt", "DESC"]],
+        transaction,
+      }),
+      Invoice.findAll({ where, order: [["createdAt", "DESC"]], transaction }),
+      AuditEvent.findAll({
+        where,
+        order: [["createdAt", "DESC"]],
+        limit: 100,
+        transaction,
+      }),
+    ]);
+  const data = {
+    version: 1,
+    stores: stores.map((s) => {
+      const settings = { ...settingDefaults, ...(s.settings || {}) };
+      return {
+        id: id(s),
+        recordVersion: String(s.recordRevision),
+        name: s.name,
+        slug: s.slug,
+        description: s.description || "",
+        address: s.address || "",
+        city: s.city || "",
+        phone: s.phone || "",
+        email: s.email || "",
+        hours: s.hours || "",
+        published: s.published,
+        suspended: s.suspended,
+        ...settings,
+        domain: s.customDomain || "",
+        domainStatus: s.domainVerifiedAt
+          ? "Verified"
+          : s.customDomain
+            ? "Pending DNS verification"
+            : "Not connected",
+        medicines: medicines
+          .filter((m) => m.pharmacyId === s.id)
+          .map((m) => ({
+            id: id(m),
+            name: m.name,
+            sku: m.sku,
+            pack: m.pack || "",
+            quantity: m.quantity,
+            price: Number(m.price || 0),
+          })),
+        licences: licences
+          .filter((m) => m.pharmacyId === s.id)
+          .map((m) => ({
+            id: id(m),
+            number: m.number,
+            holder: m.holder,
+            premises: m.premises || "",
+            visible: m.visible,
+          })),
+        pharmacists: pharmacists
+          .filter((m) => m.pharmacyId === s.id)
+          .map((m) => ({
+            id: id(m),
+            name: m.name,
+            qualification: m.qualification || "",
+            registration: m.registration,
+            photo: m.photo || "",
+            visible: m.visible,
+          })),
+        staff: staff
+          .filter((m) => m.businessId === s.businessId)
+          .map((m) => ({
+            id: id(m),
+            name: m.name || m.email,
+            email: m.email,
+            role: m.role,
+            status: m.status,
+          })),
+      };
+    }),
+    tickets: tickets.map((t) => ({
+      id: id(t),
+      recordVersion: String(t.recordRevision),
+      storeId: String(t.pharmacyId),
+      subject: t.subject,
+      message: t.message,
+      status: t.status,
+    })),
+    invoices: invoices.map((t) => ({
+      id: id(t),
+      storeId: String(t.pharmacyId),
+      plan: t.plan,
+      amount: Number(t.amount),
+      date: t.createdAt.toISOString(),
+      status: t.status,
+    })),
+    activity: activity.map((t) => ({
+      id: id(t),
+      storeId: String(t.pharmacyId),
+      action: t.action,
+      date: t.createdAt.toISOString(),
+    })),
+  };
+  const business = platform
+    ? null
+    : await Business.findByPk(account.businessId, { transaction });
+  return {
+    data,
+    revision: business?.revision ?? 0,
+    user: {
+      id: id(account),
+      email: account.email,
+      role: platform ? "Superadmin" : account.role,
+    },
+  };
+}
+async function ownedStore(
+  account,
+  storeId,
+  transaction,
+  allowSuspended = false,
+) {
+  if (!/^\d+$/.test(storeId || "")) throw fail(404, "Pharmacy not found.");
+  const store = await Pharmacy.findOne({
+    where: { id: storeId, businessId: account.businessId },
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+  if (!store) throw fail(404, "Pharmacy not found.");
+  if (store.suspended && !allowSuspended)
+    throw fail(403, "This pharmacy is suspended. Contact support.");
+  return store;
+}
+export async function applyBusinessCommands(account, payload) {
+  if (account.role === "Viewer")
+    throw fail(403, "This account has read-only access.");
+  const { revision, operations } = batchSchema.parse(payload);
+  if (operations.filter((op) => op.kind === "staff.create").length > 10)
+    throw fail(422, "Invite up to 10 members per request.");
+  return db.transaction(async (transaction) => {
+    const business = await Business.findByPk(account.businessId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (!business || business.revision !== revision)
+      throw fail(409, "The workspace changed. Reload it before saving again.");
+    let notice = "Changes saved.";
+    for (const op of operations) {
+      if (op.kind === "store.create") {
+        if (account.role !== "Owner")
+          throw fail(403, "Owner access is required.");
+        const input = branchSchema.parse(op.data);
+        const store = await Pharmacy.create(
+          { ...input, businessId: account.businessId },
+          { transaction },
+        );
+        await AuditEvent.create(
+          {
+            pharmacyId: store.id,
+            action: "Pharmacy branch created",
+            actor: account.email,
+          },
+          { transaction },
+        );
+        continue;
+      }
+      const store = await ownedStore(
+        account,
+        op.storeId,
+        transaction,
+        op.kind === "ticket.create",
+      );
+      if (op.kind === "store.update") {
+        const input = storePatch.parse(op.data),
+          settings = { ...settingDefaults, ...(store.settings || {}) };
+        const { logo, template, plan, domain, ...profile } = input;
+        if (
+          input.published &&
+          (!(profile.address ?? store.address) ||
+            !(profile.phone ?? store.phone))
+        )
+          throw fail(422, "Add an address and phone number before publishing.");
+        if (logo !== undefined) settings.logo = logo;
+        if (template !== undefined) settings.template = template;
+        if (plan !== undefined && plan !== settings.plan) {
+          if (account.role !== "Owner")
+            throw fail(403, "Owner access is required.");
+          const existing = await Invoice.findOne({
+            where: { pharmacyId: store.id, plan, status: "Awaiting payment" },
+            transaction,
+          });
+          if (!existing)
+            await Invoice.create(
+              {
+                pharmacyId: store.id,
+                plan,
+                amount: prices[plan],
+                status: "Awaiting payment",
+              },
+              { transaction },
+            );
+          notice =
+            "Plan request recorded. Activation requires payment approval.";
+        }
+        if (domain !== undefined && domain !== (store.customDomain || "")) {
+          if (account.role !== "Owner")
+            throw fail(403, "Owner access is required.");
+          profile.customDomain = domain || null;
+          profile.domainVerifiedAt = null;
+          profile.domainToken = domain ? randomBytes(24).toString("hex") : null;
+        }
+        await store.update({ ...profile, settings }, { transaction });
+      } else if (op.kind === "medicines.bulk") {
+        const rows = op.data?.rows;
+        if (!Array.isArray(rows) || !rows.length || rows.length > 10000)
+          throw fail(422, "Import between 1 and 10,000 rows.");
+        const records = await Medicine.findAll({
+          where: { pharmacyId: store.id },
+          transaction,
+        });
+        const byId = new Map(records.map((row) => [String(row.id), row]));
+        const bySku = new Map(
+          records.map((row) => [row.sku.toLowerCase(), row]),
+        );
+        const seen = new Set();
+        const parsed = rows.map((row) => {
+          const { id, ...fields } = row;
+          const data = resources.medicines.parse(fields);
+          if (seen.has(data.sku.toLowerCase()))
+            throw fail(422, "Duplicate stock code in import.");
+          seen.add(data.sku.toLowerCase());
+          const existing = id
+            ? byId.get(id)
+            : bySku.get(data.sku.toLowerCase());
+          if (id && !existing) throw fail(404, "Medicine not found.");
+          if (
+            bySku.has(data.sku.toLowerCase()) &&
+            existing?.id !== bySku.get(data.sku.toLowerCase()).id
+          )
+            throw fail(409, "Stock code already exists.");
+          return {
+            ...data,
+            ...(existing ? { id: existing.id } : {}),
+            pharmacyId: store.id,
+          };
+        });
+        await Medicine.bulkCreate(parsed, {
+          transaction,
+          updateOnDuplicate: [
+            "name",
+            "sku",
+            "pack",
+            "quantity",
+            "price",
+            "updatedAt",
+          ],
+        });
+        await store.update({ stockUpdatedAt: new Date() }, { transaction });
+      } else if (op.kind === "staff.create") {
+        if (account.role !== "Owner")
+          throw fail(403, "Owner access is required.");
+        const input = staffSchema.parse(op.data);
+        const member = await User.create(
+          {
+            ...input,
+            businessId: account.businessId,
+            pharmacyId: store.id,
+            status: "Invited",
+            passwordHash: await hashPassword(randomBytes(32).toString("hex")),
+          },
+          { transaction },
+        );
+        const { queueAccountMail } = await import("./account.service.js");
+        await queueAccountMail(member, "business", "invite", transaction);
+      } else if (op.kind === "staff.update" || op.kind === "staff.delete") {
+        if (account.role !== "Owner")
+          throw fail(403, "Owner access is required.");
+        const member = await User.findOne({
+          where: { id: op.id, businessId: account.businessId },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (!member || member.role === "Owner")
+          throw fail(403, "This account cannot be modified.");
+        if (op.kind === "staff.delete") {
+          await Session.destroy({ where: { userId: member.id }, transaction });
+          await member.destroy({ transaction });
+        } else {
+          const input = staffSchema.parse(op.data);
+          if (input.email !== member.email)
+            throw fail(
+              422,
+              "Remove and reinvite a member to change their email.",
+            );
+          await member.update(
+            { name: input.name, role: input.role },
+            { transaction },
+          );
+          await Session.destroy({ where: { userId: member.id }, transaction });
+        }
+      } else if (op.kind === "ticket.create") {
+        await SupportTicket.create(
+          { ...ticketSchema.parse(op.data), pharmacyId: store.id },
+          { transaction },
+        );
+      } else {
+        const [resource, method] = op.kind.split(".");
+        const Model = Models[resource];
+        if (!Model || !["create", "update", "delete"].includes(method))
+          throw fail(422, "Unsupported workspace operation.");
+        const input =
+          method === "delete" ? null : resources[resource].parse(op.data);
+        if (method === "create")
+          await Model.create(
+            { ...input, pharmacyId: store.id },
+            { transaction },
+          );
+        else {
+          const row = await Model.findOne({
+            where: { id: op.id, pharmacyId: store.id },
+            transaction,
+            lock: transaction.LOCK.UPDATE,
+          });
+          if (!row) throw fail(404, "Record not found.");
+          if (method === "delete") await row.destroy({ transaction });
+          else await row.update(input, { transaction });
+        }
+        if (resource === "medicines")
+          await store.update({ stockUpdatedAt: new Date() }, { transaction });
+      }
+      await store.increment("recordRevision", { transaction });
+      await AuditEvent.create(
+        {
+          pharmacyId: store.id,
+          action: op.kind.replace(".", " "),
+          actor: account.email,
+        },
+        { transaction },
+      );
+    }
+    await business.increment("revision", { transaction });
+    return {
+      ...(await workspaceState(account, false, transaction)),
+      message: notice,
+    };
+  });
+}

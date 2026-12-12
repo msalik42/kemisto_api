@@ -1,0 +1,11 @@
+import { Router } from "express";
+import { Licence } from "../models/index.js";
+import { licenceSchema } from "../utils/validation.js";
+import InventoryController from "../controllers/InventoryController.js";
+const controller = InventoryController(Licence, licenceSchema, "licences");
+const router = Router();
+router.get("/", controller.list);
+router.post("/", controller.create);
+router.put("/:id", controller.update);
+router.delete("/:id", controller.remove);
+export default router;

@@ -1,0 +1,23 @@
+import { app } from "./src/app.js";
+import db from "./src/config/database.js";
+import { initializeApplication } from "./src/services/initialize.service.js";
+for (const name of ["ADMIN_ORIGIN", "SUPERADMIN_ORIGIN"]) {
+  if (!process.env[name]) throw new Error(name + " is required.");
+  new URL(process.env[name]);
+}
+const initialData = await initializeApplication();
+if (initialData.seeded)
+  console.log(
+    "Initial sample business accounts created. Credentials are in .local/initial-accounts.json.",
+  );
+const server = app.listen(Number(process.env.PORT || 4000), "127.0.0.1", () =>
+  console.log("Kemisto API is ready."),
+);
+async function shutdown() {
+  server.close(async () => {
+    await db.close();
+    process.exit(0);
+  });
+}
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);

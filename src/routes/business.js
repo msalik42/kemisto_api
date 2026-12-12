@@ -1,0 +1,15 @@
+import { Router } from "express";
+import authenticate from "../config/authenticate.js";
+import { getState, command } from "../controllers/WorkspaceController.js";
+import { analytics } from "../controllers/AnalyticsController.js";
+import { details, verify } from "../controllers/DomainController.js";
+import { credentials } from "../controllers/SyncController.js";
+const router = Router();
+router.use(authenticate);
+router.get("/state", getState);
+router.get("/analytics", analytics);
+router.get("/domain", details);
+router.post("/domain", verify);
+router.post("/commands", command);
+router.post("/agent", credentials);
+export default router;

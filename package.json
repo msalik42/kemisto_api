@@ -1,0 +1,32 @@
+{
+  "name": "kemisto-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file=.env --watch server.js",
+    "start": "node --env-file=.env server.js",
+    "db:migrate": "node --env-file=.env src/migrate.js",
+    "test": "node --test --test-isolation=none tests/*.test.js",
+    "superadmin:create": "node --env-file=.env scripts/create-superadmin.js",
+    "mail:deliver": "node --env-file=.env scripts/deliver-mail.js",
+    "db:init": "node --env-file=.env scripts/init.js"
+  },
+  "dependencies": {
+    "express": "5.2.1",
+    "express-rate-limit": "^8.0.0",
+    "helmet": "^8.1.0",
+    "mysql2": "^3.14.0",
+    "nodemailer": "^9.0.5",
+    "sequelize": "^6.37.7",
+    "zod": "^3.24.0"
+  },
+  "overrides": {
+    "qs": "6.16.1",
+    "body-parser": "2.3.0",
+    "content-disposition": "1.1.0",
+    "raw-body": "3.0.2",
+    "type-is": "2.1.0",
+    "router": "2.2.0",
+    "path-to-regexp": "8.4.2"
+  }
+}

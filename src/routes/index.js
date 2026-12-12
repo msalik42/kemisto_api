@@ -1,0 +1,40 @@
+import { Pharmacy } from "../models/index.js";
+import { Op } from "sequelize";
+import { fail } from "../utils/response.js";
+import { Router } from "express";
+import auth from "./auth.js";
+import business from "./business.js";
+import platform from "./platform.js";
+import admin from "./admin.js";
+import { getStore } from "../controllers/StoreController.js";
+import database from "../config/database.js";
+import { recordEvent } from "../controllers/AnalyticsController.js";
+import { inventory as syncInventory } from "../controllers/SyncController.js";
+const router = Router();
+router.get("/health", async (req, res) => {
+  await database.authenticate();
+  res.json({ status: "ok" });
+});
+router.post("/agent/inventory", syncInventory);
+router.use("/auth", auth);
+router.use("/admin", admin);
+router.use("/business", business);
+router.use("/platform", platform);
+router.get("/public/resolve", async (req, res) => {
+  const host = String(req.query.host || "").toLowerCase();
+  if (!/^[a-z0-9.-]{1,253}$/.test(host)) throw fail(404, "Pharmacy not found.");
+  const store = await Pharmacy.findOne({
+    where: {
+      customDomain: host,
+      published: true,
+      suspended: false,
+      domainVerifiedAt: { [Op.ne]: null },
+    },
+    attributes: ["slug"],
+  });
+  if (!store) throw fail(404, "Pharmacy not found.");
+  res.json({ slug: store.slug });
+});
+router.get("/public/stores/:slug", getStore);
+router.post("/public/stores/:slug/events", recordEvent);
+export default router;

@@ -1,0 +1,11 @@
+import { Router } from "express";
+import { Medicine } from "../models/index.js";
+import { medicineSchema } from "../utils/validation.js";
+import InventoryController from "../controllers/InventoryController.js";
+const controller = InventoryController(Medicine, medicineSchema, "medicines");
+const router = Router();
+router.get("/", controller.list);
+router.post("/", controller.create);
+router.put("/:id", controller.update);
+router.delete("/:id", controller.remove);
+export default router;

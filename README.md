@@ -1,0 +1,106 @@
+# Kemisto API
+
+Node 24+, Express 5, Sequelize 6 and MySQL. The directory structure follows the supplied BechoJi API with config, models, controllers, routes, services, handlers and utils under src, plus a root server.js.
+
+## Configuration and startup
+
+Copy .env.example to .env. Database connection construction is in src/config/database.js and uses DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASS. The local database is localhost:3306 / kemisto.com.
+
+Run npm ci, npm run db:init, then npm start. Initialization performs additive schema setup and seeds sample business data only when the businesses, users and pharmacies tables are all empty. Startup also initializes a completely empty database and applies the same empty-business check. Startup never calls sync({force:true}) or sync({alter:true}). For an existing schema, run npm run db:migrate after updates. Existing pharmacy/user records are assigned businesses during migration.
+
+Initial sample data includes 10 businesses, two branches each, 400 medicines, pharmacy profiles, clearly fictional licence/pharmacist details, sample analytics, support requests and unpaid plan requests. Each business receives separate Owner, Manager and Viewer accounts. Generated passwords are saved in .local/initial-accounts.json, which is Git-ignored. Existing data prevents seeding; subsequent initialization preserves accounts and passwords. The separate superadmin tables do not block business seeding. Set SEED_INITIAL_DATA=false to disable sample initialization, including for production deployments.
+
+ADMIN_ORIGIN and SUPERADMIN_ORIGIN must be different, trusted application origins. The local defaults are http://localhost:3001 and http://localhost:3003. The API listens on 127.0.0.1:4000. Keep it behind the application proxies or an appropriately configured ingress.
+
+## Authentication and authorization
+
+Business users and platform administrators have separate account tables, session tables, cookie names, login endpoints and recovery-token audiences. The business app proxy cannot forward platform paths or platform cookies. The superadmin proxy cannot forward business paths or business cookies.
+
+Business accounts use Owner, Manager or Viewer. Every write is authorized on the server and scoped to the authenticated business. Viewer cannot write. Only Owner can create branches, manage staff, configure domains, request plans or manage agent credentials. Managers can edit inventory, pharmacy details and disclosures. Owner accounts cannot be deleted or demoted through staff APIs.
+
+Production cookies use Secure, HttpOnly, SameSite=Strict and __Host- prefixes. Sessions expire after eight hours. Logout, password resets, password changes and staff access changes revoke sessions. Passwords use versioned salted scrypt hashes. Legacy hashes remain verifiable and are upgraded after successful login.
+
+No public endpoint creates superadmin accounts. Provision one on the server by supplying SUPERADMIN_EMAIL and SUPERADMIN_PASSWORD locally, then run npm run superadmin:create. The requested account superadmin@yopmail.com is provisioned, and its initial password is stored only in the ignored local .env. Rotate it using Password security after signing in. Remove the bootstrap password from deployment environment configuration after provisioning.
+
+## Routes
+
+| Method | Path | Access / purpose |
+| --- | --- | --- |
+| GET | /health | Database readiness |
+| POST | /auth/register | New business and first owner |
+| POST | /auth/login | Business sign-in |
+| GET | /auth/me | Business account identity |
+| POST | /auth/logout | Revoke business session |
+| POST | /auth/forgot-password | Queue recovery instructions |
+| POST | /auth/reset-password | Consume a one-use invitation/recovery token |
+| POST | /auth/change-password | Reauthenticate and rotate own password |
+| GET | /business/state | Current business branches, stock, staff, invoices, tickets and audit events |
+| POST | /business/commands | Atomic, authorized business mutations |
+| GET | /business/analytics?storeId=1&days=7 | Recorded website activity |
+| GET | /business/domain?storeId=1 | Domain DNS challenge |
+| POST | /business/domain | Verify ownership TXT record |
+| POST | /business/agent | Issue or revoke a branch-scoped agent credential |
+| POST | /agent/inventory | Idempotent authenticated inventory upload |
+| POST | /platform/auth/login | Superadmin sign-in |
+| GET | /platform/auth/me | Superadmin identity |
+| POST | /platform/auth/logout | Revoke superadmin session |
+| POST | /platform/auth/forgot-password | Platform recovery |
+| POST | /platform/auth/reset-password | Consume a platform-only recovery token |
+| POST | /platform/auth/change-password | Rotate superadmin password |
+| GET | /platform/state | Platform operations data |
+| POST | /platform/commands | Pharmacy status/plan, support and verified payment operations |
+| GET | /public/stores/:slug | Published, unsuspended pharmacy and public disclosures |
+| POST | /public/stores/:slug/events | Aggregate visit/search/contact counters |
+| GET | /public/resolve?host=pharmacy.example.com | Resolve a verified custom domain |
+
+The earlier /admin/profile, /admin/summary, /admin/medicines, /admin/licences and /admin/pharmacists routes remain available with authorization, tenant scoping and revision updates.
+
+## Business commands
+
+POST /business/commands receives revision (from /business/state) and an operations array. Changes are committed in one transaction. A stale revision returns 409 and no partial changes are committed.
+
+- store.create accepts name, slug and city.
+- store.update accepts supported profile fields, logo, template, plan request and domain.
+- medicines, licences and pharmacists support .create, .update and .delete.
+- medicines.bulk imports up to 10,000 validated rows atomically. Matching SKUs are updated.
+- staff.create queues an invitation with Manager or Viewer access.
+- staff.update changes name/role. staff.delete revokes access.
+- ticket.create sends a support request to the platform.
+
+Each command identifies storeId, optional record id and data. All identifiers are checked against the signed-in business. The server generates invoices, audit records, token hashes and ownership fields.
+
+Images accept actual PNG, JPEG and WebP signatures, up to 2 MB each. SVG and arbitrary data URLs are rejected.
+
+## Platform commands
+
+Only a separately authenticated platform administrator may call /platform/commands.
+
+- pharmacy.update changes plan or suspension state and requires expectedVersion from the current record.
+- ticket.update changes Open/Resolved and requires expectedVersion.
+- invoice.mark-paid requires a verified external payment reference. It activates the requested plan once.
+
+Plan requests create Awaiting payment records using server prices. The API does not charge a card or pretend a payment succeeded. Confirm received payments through superadmin after verifying an external receipt.
+
+## Sync agents
+
+Issue a token with POST /business/agent using storeId and action=issue. The token is returned once. Store its plaintext securely on the agent. Only its hash is retained by the API. action=revoke invalidates it.
+
+POST /agent/inventory uses Authorization: Bearer TOKEN with batchId, rows and optional fullSnapshot. Rows contain name, sku, pack, quantity and price. Reusing the same batch ID with the same payload returns the prior result. A different payload returns 409. A full snapshot sets absent SKUs out of stock instead of deleting medicine records. Software-specific Windows connectors remain external clients of this API.
+
+## Email and domains
+
+Invitations and recovery are queued in MySQL. Configure SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS and SMTP_FROM. Run a single scheduled worker using npm run mail:deliver. No emails are delivered while SMTP is unconfigured. Recovery tokens expire after one hour and work once. Mail content is cleared after delivery.
+
+Domains use a random ownership TXT challenge and are resolved publicly only after verification. DNS CNAME routing and HTTPS certificates still need configuration at the hosting provider. The application never edits external DNS automatically.
+
+## Verification
+
+npm test runs unit tests and optionally database integration checks. For integration tests, load .env and set TEST_DB_NAME. Tests create unique records and clean them up. Never point ad hoc destructive tests at production.
+
+The integration checks cover cross-realm credentials/cookies, tenant isolation, overposting, CSRF origins, viewer authorization, concurrent stale writes, transactional rollback, bulk imports, one-use invitation tokens, password rotation, pending plans, payment activation, agent idempotency/revocation, analytics and suspension.
+
+Security references:
+- https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
+- https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
+- https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+- https://sequelize.org/docs/v6/other-topics/transactions/

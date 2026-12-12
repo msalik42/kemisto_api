@@ -36,6 +36,7 @@ const settingDefaults = {
   storePhoto: "",
   openingHours: null,
   location: null,
+  qrCode: null,
   sync: {
     software: "",
     connected: false,
@@ -178,6 +179,11 @@ export async function workspaceState(account, platform = false, transaction) {
     data,
     revision: business?.revision ?? 0,
     websiteBaseDomain: process.env.BASE_DOMAIN || "kemisto.com",
+    storefrontOrigin:
+      process.env.STOREFRONT_ORIGIN ||
+      ((process.env.BASE_DOMAIN || "kemisto.com") === "localhost"
+        ? "http://localhost:3002"
+        : "https://" + (process.env.BASE_DOMAIN || "kemisto.com")),
     user: {
       id: id(account),
       email: account.email,
@@ -249,6 +255,7 @@ export async function applyBusinessCommands(account, payload) {
           storePhoto,
           openingHours,
           location,
+          qrCode,
           template,
           plan,
           domain,
@@ -281,6 +288,7 @@ export async function applyBusinessCommands(account, payload) {
         if (storePhoto !== undefined) settings.storePhoto = storePhoto;
         if (openingHours !== undefined) settings.openingHours = openingHours;
         if (location !== undefined) settings.location = location;
+        if (qrCode !== undefined) settings.qrCode = qrCode;
         if (template !== undefined) settings.template = template;
         if (plan !== undefined && plan !== settings.plan) {
           if (account.role !== "Owner")

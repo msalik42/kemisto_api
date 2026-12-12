@@ -480,6 +480,50 @@ test(
         null,
       );
       state = (await call("/business/state", "GET", undefined, a.cookie)).data;
+      const qrSettings = {
+        heading: "Scan our pharmacy website",
+        caption: "Check medicine availability",
+        showPhone: true,
+      };
+      assert.equal(
+        (
+          await call(
+            "/business/commands",
+            "POST",
+            {
+              revision: state.revision,
+              operations: [
+                { kind: "store.update", storeId, data: { qrCode: qrSettings } },
+              ],
+            },
+            a.cookie,
+          )
+        ).status,
+        200,
+      );
+      state = (await call("/business/state", "GET", undefined, a.cookie)).data;
+      assert.deepEqual(state.data.stores[0].qrCode, qrSettings);
+      assert.equal(new URL(state.storefrontOrigin).protocol, "http:");
+      assert.equal(
+        (
+          await call(
+            "/business/commands",
+            "POST",
+            {
+              revision: state.revision,
+              operations: [
+                {
+                  kind: "store.update",
+                  storeId,
+                  data: { qrCode: { ...qrSettings, heading: "" } },
+                },
+              ],
+            },
+            a.cookie,
+          )
+        ).status,
+        422,
+      );
       const otherStore = (
         await call("/business/state", "GET", undefined, b.cookie)
       ).data.data.stores[0].id;

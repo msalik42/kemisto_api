@@ -109,3 +109,5 @@ Security references:
 Owner-only store.update accepts slug for changing the public subdomain. Names are normalized, checked against reserved names and rechecked for uniqueness when saved. GET /business/subdomain checks availability without reserving a name or revealing the owning business. Database uniqueness prevents competing stores from claiming one address.
 
 Store location: store.update accepts location as null, or an object with finite numeric latitude (-90 to 90), longitude (-180 to 180), and optional nonnegative accuracyMeters. Pins are stored in per-branch settings and returned by business/state and published public store responses. No schema migration is required. Existing tenant and role checks apply.
+
+Branch QR settings: store.update accepts qrCode with heading (1-80 characters), caption (1-180) and showPhone (boolean), or null. Settings are scoped to the owned branch and stored in its existing settings JSON. Business state includes storefrontOrigin derived from STOREFRONT_ORIGIN (or BASE_DOMAIN defaults) for correct QR destinations. No database migration or external QR service is required.

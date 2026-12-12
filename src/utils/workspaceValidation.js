@@ -58,6 +58,13 @@ export const locationSchema = z
     accuracyMeters: z.number().finite().nonnegative().nullable().default(null),
   })
   .strict();
+export const qrCodeSchema = z
+  .object({
+    heading: z.string().trim().min(1).max(80),
+    caption: z.string().trim().min(1).max(180),
+    showPhone: z.boolean(),
+  })
+  .strict();
 export const prices = { Starter: 999, Professional: 1999, Business: 3999 };
 export const storePatch = pharmacySchema
   .partial()
@@ -67,6 +74,7 @@ export const storePatch = pharmacySchema
     storePhoto: image.optional(),
     openingHours: openingHoursSchema.nullable().optional(),
     location: locationSchema.nullable().optional(),
+    qrCode: qrCodeSchema.nullable().optional(),
     template: z.enum(designNames).optional(),
     plan: z.enum(["Starter", "Professional", "Business"]).optional(),
     domain: z

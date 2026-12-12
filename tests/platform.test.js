@@ -352,6 +352,37 @@ test(
         ).status,
         422,
       );
+      for (const template of [
+        "Midnight Blue",
+        "Forest After Dark",
+        "Plum Night",
+        "Warm Sand",
+        "Coastal Sky",
+        "Slate Studio",
+      ]) {
+        assert.equal(
+          (
+            await call(
+              "/business/commands",
+              "POST",
+              {
+                revision: state.revision,
+                operations: [
+                  { kind: "store.update", storeId, data: { template } },
+                ],
+              },
+              a.cookie,
+            )
+          ).status,
+          200,
+        );
+        assert.equal(
+          (await call("/public/stores/" + a.slug)).data.store.template,
+          template,
+        );
+        state = (await call("/business/state", "GET", undefined, a.cookie))
+          .data;
+      }
       const otherStore = (
         await call("/business/state", "GET", undefined, b.cookie)
       ).data.data.stores[0].id;

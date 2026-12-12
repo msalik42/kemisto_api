@@ -35,6 +35,12 @@ export const designNames = [
   "Modern Purple",
   "Minimal Navy",
   "Natural Olive",
+  "Midnight Blue",
+  "Forest After Dark",
+  "Plum Night",
+  "Warm Sand",
+  "Coastal Sky",
+  "Slate Studio",
 ];
 export const prices = { Starter: 999, Professional: 1999, Business: 3999 };
 export const storePatch = pharmacySchema

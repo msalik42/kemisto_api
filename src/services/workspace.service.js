@@ -35,6 +35,7 @@ const settingDefaults = {
   logo: "",
   storePhoto: "",
   openingHours: null,
+  location: null,
   sync: {
     software: "",
     connected: false,
@@ -247,6 +248,7 @@ export async function applyBusinessCommands(account, payload) {
           logo,
           storePhoto,
           openingHours,
+          location,
           template,
           plan,
           domain,
@@ -278,6 +280,7 @@ export async function applyBusinessCommands(account, payload) {
         if (logo !== undefined) settings.logo = logo;
         if (storePhoto !== undefined) settings.storePhoto = storePhoto;
         if (openingHours !== undefined) settings.openingHours = openingHours;
+        if (location !== undefined) settings.location = location;
         if (template !== undefined) settings.template = template;
         if (plan !== undefined && plan !== settings.plan) {
           if (account.role !== "Owner")

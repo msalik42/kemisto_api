@@ -107,3 +107,5 @@ Security references:
 - https://sequelize.org/docs/v6/other-topics/transactions/
 
 Owner-only store.update accepts slug for changing the public subdomain. Names are normalized, checked against reserved names and rechecked for uniqueness when saved. GET /business/subdomain checks availability without reserving a name or revealing the owning business. Database uniqueness prevents competing stores from claiming one address.
+
+Store location: store.update accepts location as null, or an object with finite numeric latitude (-90 to 90), longitude (-180 to 180), and optional nonnegative accuracyMeters. Pins are stored in per-branch settings and returned by business/state and published public store responses. No schema migration is required. Existing tenant and role checks apply.

@@ -383,6 +383,103 @@ test(
         state = (await call("/business/state", "GET", undefined, a.cookie))
           .data;
       }
+      const storeLocation = {
+        latitude: 18.52043,
+        longitude: 73.856744,
+        accuracyMeters: 15,
+      };
+      assert.equal(
+        (
+          await call(
+            "/business/commands",
+            "POST",
+            {
+              revision: state.revision,
+              operations: [
+                {
+                  kind: "store.update",
+                  storeId,
+                  data: { location: storeLocation },
+                },
+              ],
+            },
+            a.cookie,
+          )
+        ).status,
+        200,
+      );
+      state = (await call("/business/state", "GET", undefined, a.cookie)).data;
+      assert.deepEqual(state.data.stores[0].location, storeLocation);
+      assert.deepEqual(
+        (await call("/public/stores/" + a.slug)).data.store.location,
+        storeLocation,
+      );
+      assert.equal(
+        (
+          await call(
+            "/business/commands",
+            "POST",
+            {
+              revision: state.revision,
+              operations: [
+                {
+                  kind: "store.update",
+                  storeId,
+                  data: {
+                    description:
+                      "Profile update preserves the separately saved location",
+                  },
+                },
+              ],
+            },
+            a.cookie,
+          )
+        ).status,
+        200,
+      );
+      state = (await call("/business/state", "GET", undefined, a.cookie)).data;
+      assert.deepEqual(state.data.stores[0].location, storeLocation);
+      assert.equal(
+        (
+          await call(
+            "/business/commands",
+            "POST",
+            {
+              revision: state.revision,
+              operations: [
+                {
+                  kind: "store.update",
+                  storeId,
+                  data: { location: { latitude: 100, longitude: 20 } },
+                },
+              ],
+            },
+            a.cookie,
+          )
+        ).status,
+        422,
+      );
+      assert.equal(
+        (
+          await call(
+            "/business/commands",
+            "POST",
+            {
+              revision: state.revision,
+              operations: [
+                { kind: "store.update", storeId, data: { location: null } },
+              ],
+            },
+            a.cookie,
+          )
+        ).status,
+        200,
+      );
+      assert.equal(
+        (await call("/public/stores/" + a.slug)).data.store.location,
+        null,
+      );
+      state = (await call("/business/state", "GET", undefined, a.cookie)).data;
       const otherStore = (
         await call("/business/state", "GET", undefined, b.cookie)
       ).data.data.stores[0].id;

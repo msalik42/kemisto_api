@@ -51,6 +51,13 @@ export const slugSchema = z
     validSlug,
     "Use 1-63 lowercase letters, numbers or hyphens. Start and end with a letter or number, and avoid reserved names.",
   );
+export const locationSchema = z
+  .object({
+    latitude: z.number().finite().min(-90).max(90),
+    longitude: z.number().finite().min(-180).max(180),
+    accuracyMeters: z.number().finite().nonnegative().nullable().default(null),
+  })
+  .strict();
 export const prices = { Starter: 999, Professional: 1999, Business: 3999 };
 export const storePatch = pharmacySchema
   .partial()
@@ -59,6 +66,7 @@ export const storePatch = pharmacySchema
     logo: image.optional(),
     storePhoto: image.optional(),
     openingHours: openingHoursSchema.nullable().optional(),
+    location: locationSchema.nullable().optional(),
     template: z.enum(designNames).optional(),
     plan: z.enum(["Starter", "Professional", "Business"]).optional(),
     domain: z

@@ -52,6 +52,7 @@ export const getStore = async (req, res) => {
   store.logo = store.settings?.logo || "";
   store.storePhoto = store.settings?.storePhoto || "";
   store.openingHours = store.settings?.openingHours || null;
+  store.location = store.settings?.location || null;
   delete store.settings;
   res.json({
     store,

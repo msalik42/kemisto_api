@@ -7,6 +7,7 @@ import {
 } from "../src/utils/registrationOtp.js";
 import { registration } from "../src/utils/validation.js";
 import { sendRegistrationOtp } from "../src/services/whatsapp.service.js";
+import { firebaseIdentity } from "../src/services/firebase.service.js";
 
 const input = {
   name: "Test Pharmacy",
@@ -150,6 +151,49 @@ test("no account or session exists until the WhatsApp OTP is verified, and codes
   );
   assert.equal(state.accounts, 1);
 });
+test("Google registration derives identity server-side and still requires WhatsApp verification", async (t) => {
+  const { beginRegistration, finishRegistration, state } = await fixture(t);
+  t.mock.method(firebaseIdentity, "verify", async () => ({
+    uid: "verified-google-user",
+    email: "verified@example.test",
+    name: "Google owner",
+  }));
+  const { email, password, ...details } = input;
+  const body = { ...details, idToken: "a".repeat(120) };
+  await assert.rejects(
+    beginRegistration({ ...body, email: "spoofed@example.test" }),
+  );
+  await assert.rejects(beginRegistration({ ...body, firebaseUid: "forged" }));
+  const started = await beginRegistration(body);
+  assert.equal(state.accounts, 0);
+  assert.equal(state.sessions, 0);
+  assert.equal(state.challenge.email, "verified@example.test");
+  assert.equal(state.challenge.firebaseUid, "verified-google-user");
+  assert(state.challenge.passwordHash.startsWith("scrypt$"));
+  const result = await finishRegistration(
+    started.challengeId,
+    state.deliveries[0].code,
+  );
+  assert.equal(result.user.firebaseUid, "verified-google-user");
+  assert.equal(result.user.email, "verified@example.test");
+  assert(result.user.phoneVerifiedAt);
+});
+
+test("an invalid Google token cannot send an OTP or create a registration", async (t) => {
+  const { beginRegistration, state } = await fixture(t);
+  t.mock.method(firebaseIdentity, "verify", async () => {
+    throw Object.assign(new Error("Invalid token"), { status: 401 });
+  });
+  const { email, password, ...details } = input;
+  await assert.rejects(
+    beginRegistration({ ...details, idToken: "a".repeat(120) }),
+    (e) => e.status === 401,
+  );
+  assert.equal(state.deliveries.length, 0);
+  assert.equal(state.challenge, null);
+  assert.equal(state.accounts, 0);
+});
+
 test("incorrect attempts persist and lock verification after five failures", async (t) => {
   const { beginRegistration, finishRegistration, state } = await fixture(t);
   const started = await beginRegistration(input),

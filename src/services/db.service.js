@@ -58,6 +58,11 @@ export async function syncDB() {
       },
     },
     users: {
+      firebase_uid: {
+        type: DataTypes.STRING(128),
+        allowNull: true,
+        unique: true,
+      },
       phone: { type: DataTypes.STRING(20), allowNull: true },
       phone_verified_at: { type: DataTypes.DATE, allowNull: true },
       whatsapp_consent_at: { type: DataTypes.DATE, allowNull: true },
@@ -79,6 +84,9 @@ export async function syncDB() {
       },
     },
     pharmacists: { photo: { type: DataTypes.TEXT("medium") } },
+    registration_challenges: {
+      firebase_uid: { type: DataTypes.STRING(128), allowNull: true },
+    },
   };
   for (const [table, columns] of Object.entries(additions)) {
     const existing = await q.describeTable(table);

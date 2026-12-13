@@ -9,6 +9,7 @@ const RegistrationChallenge = db.define(
     email: { type: DataTypes.STRING(254), allowNull: false },
     phone: { type: DataTypes.STRING(20), allowNull: false, unique: true },
     passwordHash: { type: DataTypes.STRING(300), allowNull: false },
+    firebaseUid: { type: DataTypes.STRING(128), allowNull: true },
     otpHash: { type: DataTypes.STRING(64), allowNull: false },
     attempts: {
       type: DataTypes.INTEGER.UNSIGNED,

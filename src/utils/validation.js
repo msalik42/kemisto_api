@@ -44,6 +44,13 @@ export const registration = credentials
     ),
   })
   .strict();
+export const googleToken = z
+  .object({ idToken: z.string().min(100).max(16384) })
+  .strict();
+export const googleRegistration = registration
+  .omit({ email: true, password: true })
+  .extend({ idToken: googleToken.shape.idToken })
+  .strict();
 export const medicineSchema = z
   .object({
     name: required(180),

@@ -4,6 +4,14 @@ Node 24+, Express 5, Sequelize 6 and MySQL. The directory structure follows the 
 
 ## Configuration and startup
 
+### Google sign-in (business Admin only)
+
+Set `FIREBASE_PROJECT_ID` to the dedicated Kemisto Firebase project. It must match the business Admin's `NEXT_PUBLIC_FIREBASE_PROJECT_ID`. Enable the Google provider and authorize the Admin hostname in Firebase Authentication. The project-ID-only Admin SDK setup verifies Firebase ID-token signatures against Google's public certificates; private service account credentials are not needed for this flow. The API rejects unverified emails, non-Google providers, Firebase tenant tokens and emulator configuration. Expired/invalid tokens fail closed.
+
+`POST /auth/firebase-login` accepts `{ "idToken": "..." }`. An active business user is found by Firebase UID or verified email and linked once, then receives the normal business-only HttpOnly session. Existing roles remain unchanged, inactive/invited users are blocked, and platform tables/sessions are never used. An unknown user receives `{ registrationRequired: true, email, name }` with no account or session created. They continue through registration using `{ name, slug, phone, whatsappConsent: true, idToken }` instead of email/password. The API derives identity from the verified token, stores it in the pending challenge and creates the business user only after WhatsApp OTP verification. Password recovery can subsequently establish an email/password login if desired.
+
+Run `npm run db:migrate` to add nullable `firebase_uid` columns to `users` (unique) and `registration_challenges`. No data is deleted. Do not reuse the Leads Firebase project or copy its configuration into Kemisto. Firebase settings are documented in `.env.example`; no provider/project has been silently selected. Reference: [Firebase Google popup sign-in](https://firebase.google.com/docs/auth/web/google-signin) and [server token verification](https://firebase.google.com/docs/auth/admin/verify-id-tokens).
+
 Copy .env.example to .env. Database connection construction is in src/config/database.js and uses DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASS. The local database is localhost:3306 / kemisto.com.
 
 Run npm ci, npm run db:init, then npm start. Initialization performs additive schema setup and seeds sample business data only when the businesses, users and pharmacies tables are all empty. Startup also initializes a completely empty database and applies the same empty-business check. Startup never calls sync({force:true}) or sync({alter:true}). For an existing schema, run npm run db:migrate after updates. Existing pharmacy/user records are assigned businesses during migration.
@@ -24,35 +32,35 @@ No public endpoint creates superadmin accounts. Provision one on the server by s
 
 ## Routes
 
-| Method | Path | Access / purpose |
-| --- | --- | --- |
-| GET | /health | Database readiness |
-| POST | /auth/register | New business and first owner |
-| POST | /auth/login | Business sign-in |
-| GET | /auth/me | Business account identity |
-| POST | /auth/logout | Revoke business session |
-| POST | /auth/forgot-password | Queue recovery instructions |
-| POST | /auth/reset-password | Consume a one-use invitation/recovery token |
-| POST | /auth/change-password | Reauthenticate and rotate own password |
-| GET | /business/state | Current business branches, stock, staff, invoices, tickets and audit events |
-| POST | /business/commands | Atomic, authorized business mutations |
-| GET | /business/analytics?storeId=1&days=7 | Recorded website activity |
-| GET | /business/domain?storeId=1 | Domain DNS challenge |
-| GET | /business/subdomain?storeId=1&slug=example | Owner-only subdomain availability check |
-| POST | /business/domain | Verify ownership TXT record |
-| POST | /business/agent | Issue or revoke a branch-scoped agent credential |
-| POST | /agent/inventory | Idempotent authenticated inventory upload |
-| POST | /platform/auth/login | Superadmin sign-in |
-| GET | /platform/auth/me | Superadmin identity |
-| POST | /platform/auth/logout | Revoke superadmin session |
-| POST | /platform/auth/forgot-password | Platform recovery |
-| POST | /platform/auth/reset-password | Consume a platform-only recovery token |
-| POST | /platform/auth/change-password | Rotate superadmin password |
-| GET | /platform/state | Platform operations data |
-| POST | /platform/commands | Pharmacy status/plan, support and verified payment operations |
-| GET | /public/stores/:slug | Published, unsuspended pharmacy and public disclosures |
-| POST | /public/stores/:slug/events | Aggregate visit/search/contact counters |
-| GET | /public/resolve?host=pharmacy.example.com | Resolve a verified custom domain |
+| Method | Path                                       | Access / purpose                                                            |
+| ------ | ------------------------------------------ | --------------------------------------------------------------------------- |
+| GET    | /health                                    | Database readiness                                                          |
+| POST   | /auth/register                             | New business and first owner                                                |
+| POST   | /auth/login                                | Business sign-in                                                            |
+| GET    | /auth/me                                   | Business account identity                                                   |
+| POST   | /auth/logout                               | Revoke business session                                                     |
+| POST   | /auth/forgot-password                      | Queue recovery instructions                                                 |
+| POST   | /auth/reset-password                       | Consume a one-use invitation/recovery token                                 |
+| POST   | /auth/change-password                      | Reauthenticate and rotate own password                                      |
+| GET    | /business/state                            | Current business branches, stock, staff, invoices, tickets and audit events |
+| POST   | /business/commands                         | Atomic, authorized business mutations                                       |
+| GET    | /business/analytics?storeId=1&days=7       | Recorded website activity                                                   |
+| GET    | /business/domain?storeId=1                 | Domain DNS challenge                                                        |
+| GET    | /business/subdomain?storeId=1&slug=example | Owner-only subdomain availability check                                     |
+| POST   | /business/domain                           | Verify ownership TXT record                                                 |
+| POST   | /business/agent                            | Issue or revoke a branch-scoped agent credential                            |
+| POST   | /agent/inventory                           | Idempotent authenticated inventory upload                                   |
+| POST   | /platform/auth/login                       | Superadmin sign-in                                                          |
+| GET    | /platform/auth/me                          | Superadmin identity                                                         |
+| POST   | /platform/auth/logout                      | Revoke superadmin session                                                   |
+| POST   | /platform/auth/forgot-password             | Platform recovery                                                           |
+| POST   | /platform/auth/reset-password              | Consume a platform-only recovery token                                      |
+| POST   | /platform/auth/change-password             | Rotate superadmin password                                                  |
+| GET    | /platform/state                            | Platform operations data                                                    |
+| POST   | /platform/commands                         | Pharmacy status/plan, support and verified payment operations               |
+| GET    | /public/stores/:slug                       | Published, unsuspended pharmacy and public disclosures                      |
+| POST   | /public/stores/:slug/events                | Aggregate visit/search/contact counters                                     |
+| GET    | /public/resolve?host=pharmacy.example.com  | Resolve a verified custom domain                                            |
 
 The earlier /admin/profile, /admin/summary, /admin/medicines, /admin/licences and /admin/pharmacists routes remain available with authorization, tenant scoping and revision updates.
 
@@ -101,6 +109,7 @@ npm test runs unit tests and optionally database integration checks. For integra
 The integration checks cover cross-realm credentials/cookies, tenant isolation, overposting, CSRF origins, viewer authorization, concurrent stale writes, transactional rollback, bulk imports, one-use invitation tokens, password rotation, pending plans, payment activation, agent idempotency/revocation, analytics and suspension.
 
 Security references:
+
 - https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
 - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
 - https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html

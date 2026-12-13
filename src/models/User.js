@@ -12,6 +12,7 @@ const User = db.define("User", {
   phone: DataTypes.STRING(20),
   phoneVerifiedAt: DataTypes.DATE,
   whatsappConsentAt: DataTypes.DATE,
+  firebaseUid: { type: DataTypes.STRING(128), allowNull: true, unique: true },
   role: { type: DataTypes.STRING(20), allowNull: false, defaultValue: "Owner" },
   status: {
     type: DataTypes.STRING(20),

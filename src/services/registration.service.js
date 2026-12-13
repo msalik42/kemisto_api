@@ -7,7 +7,8 @@ import {
   User,
   RegistrationChallenge,
 } from "../models/index.js";
-import { registration } from "../utils/validation.js";
+import { registration, googleRegistration } from "../utils/validation.js";
+import { firebaseIdentity } from "./firebase.service.js";
 import { hashPassword } from "../utils/password.js";
 import { fail } from "../utils/response.js";
 import {
@@ -61,7 +62,30 @@ function response(challenge) {
   };
 }
 export async function beginRegistration(body) {
-  const input = registration.parse(body);
+  let input;
+  if (body && Object.hasOwn(body, "idToken")) {
+    const parsed = googleRegistration.parse(body);
+    const identity = await firebaseIdentity.verify(parsed.idToken);
+    input = {
+      name: parsed.name,
+      slug: parsed.slug,
+      phone: parsed.phone,
+      whatsappConsent: true,
+      email: identity.email,
+      firebaseUid: identity.uid,
+      password: randomBytes(48).toString("hex"),
+    };
+    if (
+      await User.findOne({
+        where: { firebaseUid: identity.uid },
+        attributes: ["id"],
+      })
+    )
+      throw fail(
+        409,
+        "An account with this Google identity already exists. Please sign in.",
+      );
+  } else input = registration.parse(body);
   whatsappConfiguration();
   const key = secret();
   await ensureAvailable(input);
@@ -93,6 +117,7 @@ export async function beginRegistration(body) {
         slug: input.slug,
         phone: input.phone,
         passwordHash,
+        firebaseUid: input.firebaseUid || null,
         otpHash: otpDigest(id, code, key),
         consentedAt: now,
         expiresAt: new Date(now.getTime() + OTP_LIFETIME_MS),
@@ -202,6 +227,7 @@ export async function finishRegistration(challengeId, code) {
         phoneVerifiedAt: now,
         whatsappConsentAt: challenge.consentedAt,
         passwordHash: challenge.passwordHash,
+        firebaseUid: challenge.firebaseUid || null,
         pharmacyId: pharmacy.id,
         businessId: business.id,
         role: "Owner",

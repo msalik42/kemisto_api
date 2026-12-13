@@ -9,6 +9,9 @@ const User = db.define("User", {
   id: id(),
   email: { type: DataTypes.STRING(254), unique: true, allowNull: false },
   name: DataTypes.STRING(160),
+  phone: DataTypes.STRING(20),
+  phoneVerifiedAt: DataTypes.DATE,
+  whatsappConsentAt: DataTypes.DATE,
   role: { type: DataTypes.STRING(20), allowNull: false, defaultValue: "Owner" },
   status: {
     type: DataTypes.STRING(20),

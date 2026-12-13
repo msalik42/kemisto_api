@@ -11,6 +11,8 @@ import MailMessage from "./MailMessage.js";
 import DailyMetric from "./DailyMetric.js";
 import Pharmacy from "./Pharmacy.js";
 import User from "./User.js";
+import RegistrationChallenge from "./RegistrationChallenge.js";
+export { RegistrationChallenge };
 import Session from "./Session.js";
 import Medicine from "./Medicine.js";
 import Licence from "./Licence.js";

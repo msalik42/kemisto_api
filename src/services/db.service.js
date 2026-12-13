@@ -24,6 +24,7 @@ export async function syncDB() {
     "DailyMetric",
     "AgentCredential",
     "SyncRun",
+    "RegistrationChallenge",
   ];
   for (const name of ordered) await models[name].sync();
   const q = db.getQueryInterface();
@@ -57,6 +58,9 @@ export async function syncDB() {
       },
     },
     users: {
+      phone: { type: DataTypes.STRING(20), allowNull: true },
+      phone_verified_at: { type: DataTypes.DATE, allowNull: true },
+      whatsapp_consent_at: { type: DataTypes.DATE, allowNull: true },
       business_id: {
         type: DataTypes.INTEGER.UNSIGNED,
         allowNull: true,

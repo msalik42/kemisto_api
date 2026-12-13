@@ -17,6 +17,30 @@ export const generalLimiter = rateLimit({
   standardHeaders: "draft-8",
   legacyHeaders: false,
 });
+export const subdomainLimiter = rateLimit({
+  windowMs: 60000,
+  limit: 120,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    message: "Too many address checks. Please wait a minute and try again.",
+  },
+});
+export const otpLimiter = rateLimit({
+  windowMs: 900000,
+  limit: 15,
+  keyGenerator: (req) =>
+    ipKeyGenerator(req.ip) +
+    ":" +
+    createHash("sha256")
+      .update(String(req.body?.challengeId || "").slice(0, 64))
+      .digest("hex"),
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    message: "Too many verification requests. Please wait and try again.",
+  },
+});
 export const authLimiter = rateLimit({
   windowMs: 900000,
   limit: 30,

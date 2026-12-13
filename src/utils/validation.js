@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { validSlug } from "./tenancy.js";
+import { normalisePhone } from "./registrationOtp.js";
 const text = (max) => z.string().trim().max(max);
 const required = (max) => text(max).min(1);
 export const pharmacySchema = z
@@ -28,6 +29,15 @@ export const credentials = z.object({
 export const registration = credentials
   .extend({
     name: required(160),
+    phone: z
+      .string()
+      .max(32)
+      .transform(normalisePhone)
+      .refine(
+        (phone) => phone !== null,
+        "Enter a valid mobile number with country code.",
+      ),
+    whatsappConsent: z.literal(true),
     slug: text(63).refine(
       validSlug,
       "Choose a lowercase subdomain using letters, numbers and hyphens.",

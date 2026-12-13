@@ -111,3 +111,24 @@ Owner-only store.update accepts slug for changing the public subdomain. Names ar
 Store location: store.update accepts location as null, or an object with finite numeric latitude (-90 to 90), longitude (-180 to 180), and optional nonnegative accuracyMeters. Pins are stored in per-branch settings and returned by business/state and published public store responses. No schema migration is required. Existing tenant and role checks apply.
 
 Branch QR settings: store.update accepts qrCode with heading (1-80 characters), caption (1-180) and showPhone (boolean), or null. Settings are scoped to the owned branch and stored in its existing settings JSON. Business state includes storefrontOrigin derived from STOREFRONT_ORIGIN (or BASE_DOMAIN defaults) for correct QR destinations. No database migration or external QR service is required.
+
+## Business registration and WhatsApp verification
+
+- `GET /auth/subdomain?slug=lifecare`: public, rate-limited availability check. Returns only the normalised slug, availability and website base domain. Existing/unpublished/suspended stores still reserve their address.
+- `POST /auth/register`: accepts name, email, password, slug, phone and `whatsappConsent: true`. Validates the address, hashes the password, sends a verification code and returns HTTP 202 with an opaque challenge ID, masked phone, expiry and resend time. It does not create an account or session yet.
+- `POST /auth/register/verify`: accepts challengeId and a six-digit code. Creates the business, first pharmacy and Owner in one transaction only after verification, then issues the business session cookie. Availability is checked again; the database unique constraint resolves competing claims.
+- `POST /auth/register/resend`: accepts challengeId. Codes expire after five minutes, have five allowed attempts, and can be resent after 60 seconds. Resending invalidates the prior code. Challenges are row-locked, single-use and restricted to the business registration realm.
+
+Run `npm run db:migrate` for the additive registration-challenge table and nullable user phone/verification/consent columns. Existing accounts keep working. OTP digests use HMAC with `REGISTRATION_OTP_SECRET` (at least 32 private characters). Pending records contain password hashes, never plaintext passwords. Completed challenges clear password/code hashes; old expired records are cleaned when registrations start. Verification records persist the phone and consent/verification dates on the Owner. The verified phone initially becomes the pharmacy contact number.
+
+### Pending WhatsApp provider connection
+
+The owner will supply the WhatsApp API provider later. The isolated sender is `src/services/whatsapp.service.js`. No vendor integration or successful real delivery is claimed. Missing configuration returns 503 before any account or verification challenge is created; codes are never returned in API responses or logs. Do not introduce a production OTP bypass.
+
+An optional private HTTPS delivery adapter can be connected with `WHATSAPP_OTP_DELIVERY_URL` and `WHATSAPP_OTP_DELIVERY_TOKEN`. This is an internal adapter contract, not a claim that every WhatsApp vendor accepts this payload:
+
+Request: authenticated POST JSON containing `to` (E.164 phone), `code`, `purpose: "business_registration"`, `expiresInSeconds: 300`, and `brand: "Kemisto"`.
+
+Response: a successful HTTP response with `{ "accepted": true, "messageId": "provider-message-id" }`. The adapter must call the selected WhatsApp provider with the approved authentication template and return success only after that provider accepts the message. Provider credentials belong only on the API/adapter server. For Meta deployments, consult the [official authentication template reference](https://developers.facebook.com/docs/graph-api/reference/whats-app-business-hsm/); the concrete vendor mapping remains pending.
+
+Tests use a mocked delivery adapter and ORM; no real WhatsApp messages are sent. `npm test` covers validation, reserved/taken addresses, OTP hashing, verification-before-account creation, wrong-attempt limits, expiry, resend, replay prevention and subdomain changes between steps. The optional isolated MySQL integration test also follows the new two-step flow and mocks delivery.

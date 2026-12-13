@@ -1,6 +1,6 @@
 import db from "../config/database.js";
-import { Business, Pharmacy, User, PlatformAdmin } from "../models/index.js";
-import { credentials, registration } from "../utils/validation.js";
+import { User, PlatformAdmin } from "../models/index.js";
+import { credentials } from "../utils/validation.js";
 import {
   hashPassword,
   verifyPassword,
@@ -24,39 +24,6 @@ const identity = (account) => ({
 });
 export default function AuthController(realm = "business") {
   return {
-    register: async (req, res) => {
-      if (realm !== "business") throw fail(404, "Endpoint not found.");
-      const input = registration.parse(req.body),
-        passwordHash = await hashPassword(input.password);
-      const result = await db.transaction(async (transaction) => {
-        const business = await Business.create(
-          { name: input.name },
-          { transaction },
-        );
-        const pharmacy = await Pharmacy.create(
-          { name: input.name, slug: input.slug, businessId: business.id },
-          { transaction },
-        );
-        const user = await User.create(
-          {
-            name: input.name,
-            email: input.email,
-            passwordHash,
-            pharmacyId: pharmacy.id,
-            businessId: business.id,
-            role: "Owner",
-            status: "Active",
-          },
-          { transaction },
-        );
-        return {
-          user,
-          token: await createSession(user, "business", transaction),
-        };
-      });
-      setSessionCookie(res, result.token);
-      res.status(201).json(identity(result.user));
-    },
     login: async (req, res) => {
       const input = credentials.strict().parse(req.body),
         Model = realm === "platform" ? PlatformAdmin : User;

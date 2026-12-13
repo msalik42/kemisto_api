@@ -35,7 +35,7 @@ test("Passwords are salted and reject an incorrect password", async () => {
 test(
   "Database roles, tenant isolation, atomic writes, invitations, billing and sync",
   { skip: !process.env.TEST_DB_NAME },
-  async () => {
+  async (t) => {
     process.env.DB_NAME = process.env.TEST_DB_NAME;
     process.env.ADMIN_ORIGIN = "http://localhost:3001";
     process.env.SUPERADMIN_ORIGIN = "http://localhost:3003";
@@ -49,6 +49,7 @@ test(
       AccountToken,
       MailMessage,
       Invoice,
+      RegistrationChallenge,
     } = await import("../src/models/index.js");
     for (const model of [
       Pharmacy,
@@ -59,6 +60,39 @@ test(
       Pharmacist,
     ])
       await model.sync();
+    await (await import("../src/services/db.service.js")).syncDB();
+    const otpEnvironment = [
+      "REGISTRATION_OTP_SECRET",
+      "WHATSAPP_OTP_DELIVERY_URL",
+      "WHATSAPP_OTP_DELIVERY_TOKEN",
+    ];
+    const originalEnvironment = Object.fromEntries(
+      otpEnvironment.map((key) => [key, process.env[key]]),
+    );
+    t.after(() => {
+      for (const key of otpEnvironment) {
+        if (originalEnvironment[key] === undefined) delete process.env[key];
+        else process.env[key] = originalEnvironment[key];
+      }
+    });
+    process.env.REGISTRATION_OTP_SECRET =
+      "isolated-database-test-otp-secret-32-characters";
+    process.env.WHATSAPP_OTP_DELIVERY_URL =
+      "https://registration-delivery.example.test/otp";
+    process.env.WHATSAPP_OTP_DELIVERY_TOKEN = "isolated-test-token";
+    const originalFetch = globalThis.fetch;
+    let latestCode;
+    const registrationChallenges = [];
+    t.mock.method(globalThis, "fetch", async (url, options) => {
+      if (String(url) === process.env.WHATSAPP_OTP_DELIVERY_URL) {
+        latestCode = JSON.parse(options.body).code;
+        return Response.json({
+          accepted: true,
+          messageId: "isolated-test-message",
+        });
+      }
+      return originalFetch(url, options);
+    });
     const { app } = await import("../src/app.js");
     const server = app.listen(0, "127.0.0.1");
     await new Promise((resolve) => server.once("listening", resolve));
@@ -90,11 +124,21 @@ test(
       for (const n of ["a", "b"]) {
         const slug = prefix + "-" + n;
         owners.push(slug);
-        const result = await call("/auth/register", "POST", {
+        const started = await call("/auth/register", "POST", {
           name: "Test Pharmacy " + n,
           slug,
           email: slug + "@example.test",
           password: "a-long-test-password",
+          phone:
+            "+919" + String(Date.now()).slice(-8) + (n === "a" ? "1" : "2"),
+          whatsappConsent: true,
+        });
+        assert.equal(started.status, 202);
+        registrationChallenges.push(started.data.challengeId);
+        assert(!started.cookie);
+        const result = await call("/auth/register/verify", "POST", {
+          challengeId: started.data.challengeId,
+          code: latestCode,
         });
         assert.equal(result.status, 201);
         owners[owners.length - 1] = { slug, cookie: result.cookie };
@@ -216,6 +260,8 @@ test(
             email: prefix + "bad@example.test",
             password: "a-long-test-password",
             role: "Superadmin",
+            phone: "+919100000001",
+            whatsappConsent: true,
           })
         ).status,
         422,
@@ -1251,6 +1297,10 @@ test(
         401,
       );
     } finally {
+      if (registrationChallenges.length)
+        await RegistrationChallenge.destroy({
+          where: { id: registrationChallenges },
+        });
       if (memberAccount) {
         await AccountToken.destroy({
           where: { accountId: memberAccount.id, realm: "business" },

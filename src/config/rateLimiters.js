@@ -62,3 +62,11 @@ export const recoveryLimiter = rateLimit({
   standardHeaders: "draft-8",
   legacyHeaders: false,
 });
+export const platformProvisionLimiter = rateLimit({
+  windowMs: 3600000,
+  limit: 30,
+  keyGenerator: (req) => String(req.owner.id),
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { message: "Too many new accounts. Please try again later." },
+});

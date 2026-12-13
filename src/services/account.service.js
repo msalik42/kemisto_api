@@ -14,13 +14,14 @@ import { digest, hashPassword, verifyPassword } from "../utils/password.js";
 import { fail } from "../utils/response.js";
 export async function queueAccountMail(account, realm, purpose, transaction) {
   const token = randomBytes(32).toString("hex");
+  const expiresAt = new Date(Date.now() + 3600000);
   await AccountToken.create(
     {
       tokenHash: digest(token),
       realm,
       purpose,
       accountId: account.id,
-      expiresAt: new Date(Date.now() + 3600000),
+      expiresAt,
     },
     { transaction },
   );
@@ -40,6 +41,7 @@ export async function queueAccountMail(account, realm, purpose, transaction) {
     },
     { transaction },
   );
+  return { link, expiresAt };
 }
 export async function requestRecovery(email, realm) {
   const Model = realm === "platform" ? PlatformAdmin : User;

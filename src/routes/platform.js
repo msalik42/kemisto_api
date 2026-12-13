@@ -5,8 +5,12 @@ import { requireSession } from "../config/authenticate.js";
 import {
   platformAuthLimiter,
   recoveryLimiter,
+  platformProvisionLimiter,
+  subdomainLimiter,
 } from "../config/rateLimiters.js";
 import { getState, command } from "../controllers/PlatformController.js";
+import * as platformBusiness from "../controllers/PlatformBusinessController.js";
+import { registrationAvailability } from "../controllers/SubdomainController.js";
 const router = Router(),
   auth = AuthController("platform"),
   account = AccountController("platform"),
@@ -23,6 +27,8 @@ router.post(
 router.get("/auth/me", authenticate, auth.me);
 router.post("/auth/logout", authenticate, auth.logout);
 router.use(authenticate);
+router.get("/subdomain", subdomainLimiter, registrationAvailability);
+router.post("/businesses", platformProvisionLimiter, platformBusiness.create);
 router.get("/state", getState);
 router.post("/commands", command);
 export default router;

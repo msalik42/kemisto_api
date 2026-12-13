@@ -151,3 +151,20 @@ The API always assigns the business Owner role in the users table. It checks own
 A 201 response contains the platform state and a `created` summary. Invite responses include `setupLink`, `expiresAt` and `emailDeliveryConfigured`, available only to the authenticated Superadmin and not persisted in the frontend. Never log this setup URL. It is intentionally usable for manual onboarding when SMTP is absent; the existing mail worker delivers queued invitations when configured. Password-mode responses never contain the password or hash. Unique constraints remain authoritative if concurrent requests claim the same email/address.
 
 `GET /platform/subdomain?slug=...` uses the same platform authentication and returns only the address, availability and base domain. Provisioning is rate-limited to 30 accounts per platform administrator per hour. The business Admin proxy cannot forward either endpoint, and business-session cookies cannot authenticate the platform realm. No schema migration is needed for these endpoints.
+
+## Public medicine directory search
+
+`POST /public/medicine-search` accepts a strict read-only search body: `{ q, city?, latitude?, longitude?, radiusKm?, page? }`. The medicine term is 2-100 characters; both finite coordinates are required together. Radius values are 5/10/25/50 km (default 10); page size is fixed at eight. Search requires no login and consumes no account session. This one read-only POST is exempt from the account-origin check so visitor coordinates can stay out of request URLs. The usual API limits plus a public-search rate limit apply.
+
+The Sequelize service uses parameterized MySQL queries, literal LIKE escaping, bounded results and one transaction for a consistent stock snapshot. Only published, unsuspended pharmacies with positive matching medicine quantities qualify. When coordinates are supplied, validated stored JSON map pins are ranked by a clamped Haversine distance and limited by radius. City/area searches match the published city or address and include unmapped stores. No distance is fabricated. Up to three matching public medicine names, packs and prices are shown per store; a wildcard storefront link opens the full matching inventory. Internal IDs, SKU values, stock quantities, business details and owner emails are not returned. Known initial-data pharmacies retain an explicit sample label.
+
+The endpoint does not store or log visitor searches/coordinates. The landing proxy forwards no session cookies and marks responses no-store. Keep proxy/access logging configured to avoid request-body logging. Nearby results depend on owners saving a map pin; no external geocoder or IP-location service is used. Existing custom-domain and business authorization behavior is unchanged. No schema migration is required.
+
+Run the API suite with `npm test`. For the real MySQL distance/visibility check, run the specific test file with `RUN_SEARCH_DB_TESTS=true` and the local `.env` settings:
+
+```powershell
+$env:RUN_SEARCH_DB_TESTS='true'
+node --env-file=.env --test --test-isolation=none tests/medicine-search.integration.test.js
+```
+
+The integration check creates its fixtures inside one uncommitted transaction and always rolls it back. It does not publish persistent test stores or modify existing stock.

@@ -10,12 +10,15 @@ import { getStore } from "../controllers/StoreController.js";
 import database from "../config/database.js";
 import { recordEvent } from "../controllers/AnalyticsController.js";
 import { inventory as syncInventory } from "../controllers/SyncController.js";
+import { search as medicineSearch } from "../controllers/MedicineSearchController.js";
+import { publicSearchLimiter } from "../config/rateLimiters.js";
 const router = Router();
 router.get("/health", async (req, res) => {
   await database.authenticate();
   res.json({ status: "ok" });
 });
 router.post("/agent/inventory", syncInventory);
+router.post("/public/medicine-search", publicSearchLimiter, medicineSearch);
 router.use("/auth", auth);
 router.use("/admin", admin);
 router.use("/business", business);

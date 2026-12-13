@@ -15,7 +15,9 @@ app.use(async (req, res, next) => {
   res.set("Cache-Control", "no-store");
   if (
     ["GET", "HEAD", "OPTIONS"].includes(req.method) ||
-    req.path === "/agent/inventory"
+    req.path === "/agent/inventory" ||
+    // Public, read-only search accepts coordinates in the body, never a URL.
+    req.path === "/public/medicine-search"
   )
     return next();
   if (/^\/public\/stores\/[^/]+\/events$/.test(req.path)) {

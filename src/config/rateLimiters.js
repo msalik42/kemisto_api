@@ -26,6 +26,15 @@ export const subdomainLimiter = rateLimit({
     message: "Too many address checks. Please wait a minute and try again.",
   },
 });
+export const publicSearchLimiter = rateLimit({
+  windowMs: 60000,
+  limit: 120,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    message: "Too many searches. Please wait a minute and try again.",
+  },
+});
 export const otpLimiter = rateLimit({
   windowMs: 900000,
   limit: 15,

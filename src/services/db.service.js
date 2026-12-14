@@ -5,8 +5,11 @@ export async function authenticateDB() {
   await db.authenticate();
 }
 export async function syncDB() {
-  // Explicit, additive migrations preserve existing rows. Startup never alters schema.
+  // Explicit, additive migrations preserve existing rows; never force or alter tables.
   const ordered = [
+    "GeoCountry",
+    "GeoState",
+    "GeoCity",
     "Business",
     "Pharmacy",
     "User",
@@ -15,6 +18,7 @@ export async function syncDB() {
     "Licence",
     "Pharmacist",
     "PlatformAdmin",
+    "PartnerApplication",
     "PlatformSession",
     "SupportTicket",
     "AuditEvent",

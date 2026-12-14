@@ -12,7 +12,18 @@ import { recordEvent } from "../controllers/AnalyticsController.js";
 import { inventory as syncInventory } from "../controllers/SyncController.js";
 import { search as medicineSearch } from "../controllers/MedicineSearchController.js";
 import { publicSearchLimiter } from "../config/rateLimiters.js";
+import { partnerLocations } from "../services/geography.service.js";
+import { submit as submitPartner } from "../controllers/PartnerApplicationController.js";
+import { partnerApplicationLimiter } from "../config/rateLimiters.js";
 const router = Router();
+router.post(
+  "/public/partner-applications",
+  partnerApplicationLimiter,
+  submitPartner,
+);
+router.get("/public/partner-locations", publicSearchLimiter, async (req, res) =>
+  res.json(await partnerLocations()),
+);
 router.get("/health", async (req, res) => {
   await database.authenticate();
   res.json({ status: "ok" });

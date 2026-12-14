@@ -168,3 +168,13 @@ node --env-file=.env --test --test-isolation=none tests/medicine-search.integrat
 ```
 
 The integration check creates its fixtures inside one uncommitted transaction and always rolls it back. It does not publish persistent test stores or modify existing stock.
+
+## India geography and partner applications
+
+`src/data/india-geography.json` is an India-only snapshot copied read-only from the local `linkstack.in` catalog (`geo_countries`, `geo_states`, `geo_cities`). Source IDs and parent relationships are retained: India 101, Uttar Pradesh 4022. It includes 1 country, 36 states/union territories and 4,199 cities (618 in UP). The API never connects to the source database at runtime and no database credentials are bundled in JSON.
+
+Initialization (`npm start`, `npm run dev`, or `npm run db:init`) creates the additive catalog tables `geo_country`, `geo_state`, `geo_city` and `partner_applications` if missing. A database advisory lock serializes catalog seeding; transaction-backed batches insert missing IDs only. Existing rows, local edits and local additions survive restarts. A partial catalog is repaired on restart. Business and Superadmin empty-data seed rules remain independent.
+
+The landing footer links to `/become-a-partner`. Country and state are fixed to India / Uttar Pradesh, and `GET /public/partner-locations` supplies database-backed cities. `POST /public/partner-applications` validates location ancestry, phone, consent and work details; applicant-supplied review fields are forbidden. Set `LANDING_ORIGIN` to the exact public landing origin in production. The public intake is rate limited and supports idempotent retries using a UUID submission key. One application per email is accepted. Applications do not create login accounts or send notifications.
+
+Only an active platform session may use `GET /platform/partner-applications` (optional `page`, `cityId`, `status`), `GET /platform/partner-applications/:id` and `PATCH /platform/partner-applications/:id`. The Superadmin Partner applications section supports manual review, status, private notes and interview times in IST. Updates require `expectedVersion`; stale changes return 409. Public callers and business-admin cookies cannot read or review applicants. No automated applicant ranking or selection is performed. Interview scheduling records a date/time only; contact applicants separately.

@@ -44,7 +44,12 @@ app.use(async (req, res, next) => {
   } else {
     const expected = req.path.startsWith("/platform")
       ? process.env.SUPERADMIN_ORIGIN
-      : process.env.ADMIN_ORIGIN;
+      : req.path === "/public/partner-applications"
+        ? process.env.LANDING_ORIGIN ||
+          (process.env.NODE_ENV !== "production"
+            ? "http://localhost:3000"
+            : undefined)
+        : process.env.ADMIN_ORIGIN;
     if (!expected || req.get("origin") !== expected)
       throw fail(403, "Untrusted request origin.");
   }

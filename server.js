@@ -14,8 +14,10 @@ if (initialData.seeded)
   console.log(
     "Initial sample business accounts created. Credentials are in .local/initial-accounts.json.",
   );
-const server = app.listen(Number(process.env.PORT || 4000), "127.0.0.1", () =>
-  console.log("Kemisto API is ready."),
+const server = app.listen(
+  Number(process.env.PORT || 4000),
+  process.env.HOST || "127.0.0.1",
+  () => console.log("Kemisto API is ready."),
 );
 async function shutdown() {
   server.close(async () => {

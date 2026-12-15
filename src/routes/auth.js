@@ -16,6 +16,7 @@ const router = Router();
 const controller = AuthController();
 router.get("/subdomain", subdomainLimiter, registrationAvailability);
 router.post("/register", authLimiter, registration.start);
+router.get("/register/options", registration.options);
 router.post("/register/verify", otpLimiter, registration.verify);
 router.post("/register/resend", otpLimiter, registration.resend);
 router.post("/login", authLimiter, controller.login);

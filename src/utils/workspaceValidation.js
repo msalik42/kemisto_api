@@ -65,7 +65,6 @@ export const qrCodeSchema = z
     showPhone: z.boolean(),
   })
   .strict();
-export const prices = { Starter: 999, Professional: 1999, Business: 3999 };
 export const storePatch = pharmacySchema
   .partial()
   .extend({
@@ -76,7 +75,7 @@ export const storePatch = pharmacySchema
     location: locationSchema.nullable().optional(),
     qrCode: qrCodeSchema.nullable().optional(),
     template: z.enum(designNames).optional(),
-    plan: z.enum(["Starter", "Professional", "Business"]).optional(),
+    plan: z.literal("Kemisto Complete").optional(),
     domain: z
       .string()
       .trim()

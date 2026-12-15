@@ -10,7 +10,7 @@ const input = {
   ownerEmail: "Owner@Example.test",
   phone: "9876543210",
   city: "Pune",
-  plan: "Professional",
+  plan: "Kemisto Complete",
   accessMethod: "invite",
 };
 const actor = { id: 11, email: "platform@example.test", active: true };
@@ -97,6 +97,7 @@ async function fixture(t) {
     return state.existingSlug ? { id: 55 } : null;
   });
   for (const name of [
+    "Business",
     "Pharmacy",
     "Medicine",
     "Licence",
@@ -129,7 +130,7 @@ test("superadmin creates an invited owner, draft pharmacy and one-time business 
   assert.equal(record("User").whatsappConsentAt, null);
   assert.equal(record("Pharmacy").published, false);
   assert.equal(record("Pharmacy").email, "");
-  assert.equal(record("Pharmacy").settings.plan, "Professional");
+  assert.equal(record("Pharmacy").settings.plan, "Kemisto Complete");
   assert.equal(record("User").businessId, record("Pharmacy").businessId);
   assert.equal(result.created.ownerEmail, "owner@example.test");
   assert.equal(result.created.emailDeliveryConfigured, false);

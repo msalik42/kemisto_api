@@ -7,6 +7,11 @@ const Business = db.define("Business", {
     autoIncrement: true,
   },
   name: { type: DataTypes.STRING(160), allowNull: false },
+  storeLimit: {
+    type: DataTypes.INTEGER.UNSIGNED,
+    allowNull: false,
+    defaultValue: 1,
+  },
   revision: {
     type: DataTypes.INTEGER.UNSIGNED,
     allowNull: false,

@@ -33,6 +33,13 @@ export async function syncDB() {
   for (const name of ordered) await models[name].sync();
   const q = db.getQueryInterface();
   const additions = {
+    businesses: {
+      store_limit: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: false,
+        defaultValue: 1,
+      },
+    },
     pharmacies: {
       record_revision: {
         type: DataTypes.INTEGER.UNSIGNED,

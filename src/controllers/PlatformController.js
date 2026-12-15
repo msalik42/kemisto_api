@@ -8,6 +8,7 @@ import {
   Invoice,
 } from "../models/index.js";
 import { workspaceState } from "../services/workspace.service.js";
+import { changeBusinessStoreLimit } from "../services/business-limits.service.js";
 import { fail } from "../utils/response.js";
 const schema = z
   .object({
@@ -16,6 +17,7 @@ const schema = z
         z
           .object({
             kind: z.enum([
+              "business.update",
               "pharmacy.update",
               "ticket.update",
               "invoice.mark-paid",
@@ -40,10 +42,20 @@ export const command = async (req, res) => {
   const { operations } = schema.parse(req.body);
   await db.transaction(async (transaction) => {
     for (const op of operations) {
+      if (op.kind === "business.update") {
+        await changeBusinessStoreLimit(
+          op.id,
+          op.data,
+          op.expectedVersion,
+          { realm: req.realm, actor: req.owner },
+          transaction,
+        );
+        continue;
+      }
       if (op.kind === "pharmacy.update") {
         const input = z
           .object({
-            plan: z.enum(["Starter", "Professional", "Business"]).optional(),
+            plan: z.literal("Kemisto Complete").optional(),
             suspended: z.boolean().optional(),
           })
           .strict()
@@ -133,6 +145,11 @@ export const command = async (req, res) => {
           lock: transaction.LOCK.UPDATE,
         });
         await invoice.reload({ transaction, lock: transaction.LOCK.UPDATE });
+        if (invoice.plan !== "Kemisto Complete")
+          throw fail(
+            409,
+            "This is a legacy plan request. Arrange current subscription billing during onboarding.",
+          );
         if (invoice.status !== "Awaiting payment")
           throw fail(409, "This invoice has already been processed.");
         const input = z

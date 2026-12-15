@@ -1,3 +1,7 @@
+import {
+  subscriptionPlan,
+  subscriptionRequestSubject,
+} from "../config/subscription.js";
 import { Op } from "sequelize";
 import { randomBytes } from "node:crypto";
 import db from "../config/database.js";
@@ -13,6 +17,7 @@ import {
   Invoice,
   Session,
 } from "../models/index.js";
+import { ensureStoreCapacity } from "./business-limits.service.js";
 import { fail } from "../utils/response.js";
 import {
   branchSchema,
@@ -20,7 +25,6 @@ import {
   resources,
   staffSchema,
   ticketSchema,
-  prices,
   batchSchema,
 } from "../utils/workspaceValidation.js";
 import { hashPassword } from "../utils/password.js";
@@ -31,7 +35,7 @@ const Models = {
 };
 const settingDefaults = {
   template: "Emerald Healthcare",
-  plan: "Starter",
+  plan: subscriptionPlan.name,
   logo: "",
   storePhoto: "",
   openingHours: null,
@@ -85,12 +89,27 @@ export async function workspaceState(account, platform = false, transaction) {
         transaction,
       }),
     ]);
+  const businesses = await Business.findAll({
+    where: platform ? {} : { id: account.businessId },
+    attributes: ["id", "name", "storeLimit", "revision"],
+    order: [["id", "ASC"]],
+    transaction,
+  });
   const data = {
+    subscriptionPlan,
+    businesses: businesses.map((b) => ({
+      id: id(b),
+      name: b.name,
+      storeLimit: b.storeLimit ?? 1,
+      recordVersion: String(b.revision ?? 0),
+      storeCount: stores.filter((s) => s.businessId === b.id).length,
+    })),
     version: 1,
     stores: stores.map((s) => {
       const settings = { ...settingDefaults, ...(s.settings || {}) };
       return {
         id: id(s),
+        businessId: String(s.businessId),
         recordVersion: String(s.recordRevision),
         name: s.name,
         slug: s.slug,
@@ -103,6 +122,7 @@ export async function workspaceState(account, platform = false, transaction) {
         published: s.published,
         suspended: s.suspended,
         ...settings,
+        plan: subscriptionPlan.name,
         domain: s.customDomain || "",
         domainStatus: s.domainVerifiedAt
           ? "Verified"
@@ -227,6 +247,7 @@ export async function applyBusinessCommands(account, payload) {
         if (account.role !== "Owner")
           throw fail(403, "Owner access is required.");
         const input = branchSchema.parse(op.data);
+        await ensureStoreCapacity(business, transaction);
         const store = await Pharmacy.create(
           { ...input, businessId: account.businessId },
           { transaction },
@@ -247,7 +268,47 @@ export async function applyBusinessCommands(account, payload) {
         transaction,
         op.kind === "ticket.create",
       );
-      if (op.kind === "store.update") {
+      if (op.kind === "subscription.request") {
+        if (account.role !== "Owner")
+          throw fail(403, "Owner access is required.");
+        if (
+          op.data !== undefined &&
+          (typeof op.data !== "object" ||
+            Array.isArray(op.data) ||
+            op.data === null ||
+            Object.keys(op.data).length)
+        )
+          throw fail(
+            422,
+            "Subscription prices and terms are controlled by Kemisto.",
+          );
+        const businessStores = await Pharmacy.findAll({
+          where: { businessId: account.businessId },
+          attributes: ["id"],
+          transaction,
+        });
+        const existing = await SupportTicket.findOne({
+          where: {
+            pharmacyId: { [Op.in]: businessStores.map((s) => s.id) },
+            subject: subscriptionRequestSubject,
+            status: "Open",
+          },
+          transaction,
+        });
+        if (!existing)
+          await SupportTicket.create(
+            {
+              pharmacyId: store.id,
+              subject: subscriptionRequestSubject,
+              message: `Owner ${account.email} requests ${subscriptionPlan.name} onboarding. Confirm ${subscriptionPlan.introductoryMonths}-month promotional eligibility (first ${subscriptionPlan.promotionLimit} stores); one-time registration INR ${subscriptionPlan.registrationFee} per branch, monthly subscription INR ${subscriptionPlan.introductoryMonthly} for the first ${subscriptionPlan.introductoryMonths} months, then from month ${subscriptionPlan.introductoryMonths + 1} INR ${subscriptionPlan.renewalMonthly} per month per branch. Payment arrangements must be confirmed during onboarding. No payment has been collected by this request.`,
+              status: "Open",
+            },
+            { transaction },
+          );
+        notice = existing
+          ? "An activation request is already open for your business."
+          : "Activation request sent. Kemisto will contact you to confirm the offer and registration details.";
+      } else if (op.kind === "store.update") {
         const input = storePatch.parse(op.data),
           settings = { ...settingDefaults, ...(store.settings || {}) };
         const {
@@ -290,26 +351,7 @@ export async function applyBusinessCommands(account, payload) {
         if (location !== undefined) settings.location = location;
         if (qrCode !== undefined) settings.qrCode = qrCode;
         if (template !== undefined) settings.template = template;
-        if (plan !== undefined && plan !== settings.plan) {
-          if (account.role !== "Owner")
-            throw fail(403, "Owner access is required.");
-          const existing = await Invoice.findOne({
-            where: { pharmacyId: store.id, plan, status: "Awaiting payment" },
-            transaction,
-          });
-          if (!existing)
-            await Invoice.create(
-              {
-                pharmacyId: store.id,
-                plan,
-                amount: prices[plan],
-                status: "Awaiting payment",
-              },
-              { transaction },
-            );
-          notice =
-            "Plan request recorded. Activation requires payment approval.";
-        }
+        if (plan !== undefined) settings.plan = subscriptionPlan.name;
         if (domain !== undefined && domain !== (store.customDomain || "")) {
           if (account.role !== "Owner")
             throw fail(403, "Owner access is required.");
@@ -407,8 +449,14 @@ export async function applyBusinessCommands(account, payload) {
           await Session.destroy({ where: { userId: member.id }, transaction });
         }
       } else if (op.kind === "ticket.create") {
+        const ticket = ticketSchema.parse(op.data);
+        if (ticket.subject === subscriptionRequestSubject)
+          throw fail(
+            422,
+            "Use the owner-only subscription activation flow for this request.",
+          );
         await SupportTicket.create(
-          { ...ticketSchema.parse(op.data), pharmacyId: store.id },
+          { ...ticket, pharmacyId: store.id },
           { transaction },
         );
       } else {

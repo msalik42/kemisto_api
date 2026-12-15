@@ -24,7 +24,7 @@ const fields = {
       "Enter a valid store phone number with country code.",
     ),
   city: z.string().trim().max(100).default(""),
-  plan: z.enum(["Starter", "Professional", "Business"]).default("Starter"),
+  plan: z.literal("Kemisto Complete").default("Kemisto Complete"),
 };
 export const createBusinessSchema = z.discriminatedUnion("accessMethod", [
   z.object({ ...fields, accessMethod: z.literal("invite") }).strict(),

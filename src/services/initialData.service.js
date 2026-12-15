@@ -11,7 +11,6 @@ import {
   Medicine,
   Licence,
   Pharmacist,
-  Invoice,
   SupportTicket,
   AuditEvent,
   DailyMetric,
@@ -70,7 +69,7 @@ export async function seedEmptyBusinessDatabase() {
             { transaction },
           );
           const pharmacies = [];
-          for (let branch = 0; branch < 2; branch++) {
+          for (let branch = 0; branch < 1; branch++) {
             const name = fixture.name + (branch ? " - East Branch" : "");
             const address =
               24 +
@@ -82,7 +81,7 @@ export async function seedEmptyBusinessDatabase() {
               fixture.state +
               " " +
               fixture.pin;
-            const plan = ["Starter", "Professional", "Business"][index % 3];
+            const plan = "Kemisto Complete";
             const pharmacy = await Pharmacy.create(
               {
                 businessId: business.id,
@@ -218,16 +217,6 @@ export async function seedEmptyBusinessDatabase() {
             },
             { transaction },
           );
-          const requestedPlan = index % 2 ? "Business" : "Professional";
-          await Invoice.create(
-            {
-              pharmacyId,
-              plan: requestedPlan,
-              amount: requestedPlan === "Business" ? 3999 : 1999,
-              status: "Awaiting payment",
-            },
-            { transaction },
-          );
         }
         await mkdir(dirname(credentialsPath), { recursive: true });
         // Write credentials before commit so a failed file write also rolls back account creation.
@@ -248,7 +237,7 @@ export async function seedEmptyBusinessDatabase() {
         return {
           seeded: true,
           businesses: initialBusinesses.length,
-          pharmacies: initialBusinesses.length * 2,
+          pharmacies: initialBusinesses.length,
           accounts: accounts.length,
           credentialsPath,
         };

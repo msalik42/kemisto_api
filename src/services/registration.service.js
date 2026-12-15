@@ -7,7 +7,12 @@ import {
   User,
   RegistrationChallenge,
 } from "../models/index.js";
-import { registration, googleRegistration } from "../utils/validation.js";
+import {
+  registration,
+  registrationWithoutOtp,
+  googleRegistrationWithoutOtp,
+} from "../utils/validation.js";
+import { phoneOtpRequired } from "../config/registration.js";
 import { firebaseIdentity } from "./firebase.service.js";
 import { hashPassword } from "../utils/password.js";
 import { fail } from "../utils/response.js";
@@ -62,15 +67,17 @@ function response(challenge) {
   };
 }
 export async function beginRegistration(body) {
+  const isGoogle = !!body && Object.hasOwn(body, "idToken");
+  const requiresOtp = !isGoogle && phoneOtpRequired();
   let input;
-  if (body && Object.hasOwn(body, "idToken")) {
-    const parsed = googleRegistration.parse(body);
+  if (isGoogle) {
+    const parsed = googleRegistrationWithoutOtp.parse(body);
     const identity = await firebaseIdentity.verify(parsed.idToken);
     input = {
       name: parsed.name,
       slug: parsed.slug,
       phone: parsed.phone,
-      whatsappConsent: true,
+      whatsappConsent: parsed.whatsappConsent,
       email: identity.email,
       firebaseUid: identity.uid,
       password: randomBytes(48).toString("hex"),
@@ -85,7 +92,21 @@ export async function beginRegistration(body) {
         409,
         "An account with this Google identity already exists. Please sign in.",
       );
-  } else input = registration.parse(body);
+  } else
+    input = (requiresOtp ? registration : registrationWithoutOtp).parse(body);
+  if (!requiresOtp) {
+    await ensureAvailable(input);
+    const passwordHash = await hashPassword(input.password);
+    return db.transaction(async (transaction) => {
+      await ensureAvailable(input, transaction);
+      return createOwner(
+        { ...input, passwordHash },
+        transaction,
+        null,
+        input.whatsappConsent ? new Date() : null,
+      );
+    });
+  }
   whatsappConfiguration();
   const key = secret();
   await ensureAvailable(input);
@@ -131,6 +152,11 @@ export async function beginRegistration(body) {
   });
 }
 export async function resendRegistration(challengeId) {
+  if (!phoneOtpRequired())
+    throw fail(
+      409,
+      "Phone verification is disabled. Start registration again.",
+    );
   whatsappConfiguration();
   const key = secret(),
     now = new Date();
@@ -165,6 +191,11 @@ export async function resendRegistration(challengeId) {
   });
 }
 export async function finishRegistration(challengeId, code) {
+  if (!phoneOtpRequired())
+    throw fail(
+      409,
+      "Phone verification is disabled. Start registration again.",
+    );
   const key = secret(),
     now = new Date();
   const result = await db.transaction(async (transaction) => {
@@ -206,41 +237,53 @@ export async function finishRegistration(challengeId, code) {
       };
     }
     await ensureAvailable(challenge, transaction);
-    const business = await Business.create(
-      { name: challenge.name },
-      { transaction },
-    );
-    const pharmacy = await Pharmacy.create(
-      {
-        name: challenge.name,
-        slug: challenge.slug,
-        phone: challenge.phone,
-        businessId: business.id,
-      },
-      { transaction },
-    );
-    const user = await User.create(
-      {
-        name: challenge.name,
-        email: challenge.email,
-        phone: challenge.phone,
-        phoneVerifiedAt: now,
-        whatsappConsentAt: challenge.consentedAt,
-        passwordHash: challenge.passwordHash,
-        firebaseUid: challenge.firebaseUid || null,
-        pharmacyId: pharmacy.id,
-        businessId: business.id,
-        role: "Owner",
-        status: "Active",
-      },
-      { transaction },
+    const result = await createOwner(
+      challenge,
+      transaction,
+      now,
+      challenge.consentedAt,
     );
     await challenge.update(
       { usedAt: now, otpHash: "", passwordHash: "" },
       { transaction },
     );
-    return { user, token: await createSession(user, "business", transaction) };
+    return result;
   });
   if (result.error) throw result.error;
   return result;
+}
+
+async function createOwner(
+  input,
+  transaction,
+  phoneVerifiedAt,
+  whatsappConsentAt,
+) {
+  const business = await Business.create({ name: input.name }, { transaction });
+  const pharmacy = await Pharmacy.create(
+    {
+      name: input.name,
+      slug: input.slug,
+      phone: input.phone,
+      businessId: business.id,
+    },
+    { transaction },
+  );
+  const user = await User.create(
+    {
+      name: input.name,
+      email: input.email,
+      phone: input.phone,
+      phoneVerifiedAt,
+      whatsappConsentAt,
+      passwordHash: input.passwordHash,
+      firebaseUid: input.firebaseUid || null,
+      pharmacyId: pharmacy.id,
+      businessId: business.id,
+      role: "Owner",
+      status: "Active",
+    },
+    { transaction },
+  );
+  return { user, token: await createSession(user, "business", transaction) };
 }

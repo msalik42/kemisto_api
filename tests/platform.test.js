@@ -1034,15 +1034,23 @@ test(
         "POST",
         {
           revision: state.revision,
-          operations: [
-            { kind: "store.update", storeId, data: { plan: "Business" } },
-          ],
+          operations: [{ kind: "subscription.request", storeId, data: {} }],
         },
         a.cookie,
       );
       assert.equal(requested.status, 200);
-      assert.equal(requested.data.data.stores[0].plan, "Starter");
-      const invoice = requested.data.data.invoices[0];
+      assert.equal(requested.data.data.stores[0].plan, "Kemisto Complete");
+      assert(
+        requested.data.data.tickets.some(
+          (t) => t.subject === "Kemisto Complete activation request",
+        ),
+      );
+      const invoice = await Invoice.create({
+        pharmacyId: Number(storeId),
+        plan: "Kemisto Complete",
+        amount: 500,
+        status: "Awaiting payment",
+      });
       assert.equal(invoice.status, "Awaiting payment");
       assert.equal(
         (
@@ -1064,7 +1072,7 @@ test(
         200,
       );
       state = (await call("/business/state", "GET", undefined, a.cookie)).data;
-      assert.equal(state.data.stores[0].plan, "Business");
+      assert.equal(state.data.stores[0].plan, "Kemisto Complete");
       // Agent tokens are scoped, revocable and idempotent.
       const agent = await call(
         "/business/agent",
@@ -1168,7 +1176,7 @@ test(
             kind: "pharmacy.update",
             id: storeId,
             expectedVersion: currentPlatform.recordVersion,
-            data: { plan: "Professional" },
+            data: { plan: "Kemisto Complete" },
           },
         ],
       };

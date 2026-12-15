@@ -51,6 +51,16 @@ export const googleRegistration = registration
   .omit({ email: true, password: true })
   .extend({ idToken: googleToken.shape.idToken })
   .strict();
+export const registrationWithoutOtp = registration.extend({
+  whatsappConsent: z.boolean().optional().default(false),
+});
+export const googleRegistrationWithoutOtp = googleRegistration.extend({
+  phone: registration.shape.phone.refine(
+    (phone) => /^\+91[6-9]\d{9}$/.test(phone),
+    "Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9.",
+  ),
+  whatsappConsent: z.boolean().optional().default(false),
+});
 export const medicineSchema = z
   .object({
     name: required(180),

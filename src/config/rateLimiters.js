@@ -79,3 +79,12 @@ export const platformProvisionLimiter = rateLimit({
   legacyHeaders: false,
   message: { message: "Too many new accounts. Please try again later." },
 });
+
+export const partnerApplicationLimiter = rateLimit({
+  windowMs: 3600000,
+  limit: 5,
+  keyGenerator: accountKey,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { message: "Too many applications. Please try again later." },
+});

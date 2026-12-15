@@ -80,3 +80,7 @@ export {
 };
 
 export { AgentCredential, SyncRun };
+
+export { GeoCountry, GeoState, GeoCity } from "./Geography.js";
+
+export { default as PartnerApplication } from "./PartnerApplication.js";

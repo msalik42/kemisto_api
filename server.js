@@ -6,6 +6,10 @@ for (const name of ["ADMIN_ORIGIN", "SUPERADMIN_ORIGIN"]) {
   new URL(process.env[name]);
 }
 const initialData = await initializeApplication();
+if (initialData.superadmin.seeded)
+  console.log(
+    "Initial superadmin account created from configured credentials.",
+  );
 if (initialData.seeded)
   console.log(
     "Initial sample business accounts created. Credentials are in .local/initial-accounts.json.",

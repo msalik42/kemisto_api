@@ -28,7 +28,7 @@ Business accounts use Owner, Manager or Viewer. Every write is authorized on the
 
 Production cookies use Secure, HttpOnly, SameSite=Strict and __Host- prefixes. Sessions expire after eight hours. Logout, password resets, password changes and staff access changes revoke sessions. Passwords use versioned salted scrypt hashes. Legacy hashes remain verifiable and are upgraded after successful login.
 
-No public endpoint creates superadmin accounts. Provision one on the server by supplying SUPERADMIN_EMAIL and SUPERADMIN_PASSWORD locally, then run npm run superadmin:create. The requested account superadmin@yopmail.com is provisioned, and its initial password is stored only in the ignored local .env. Rotate it using Password security after signing in. Remove the bootstrap password from deployment environment configuration after provisioning.
+No public endpoint creates superadmin accounts. Initialization and API startup now seed the first Superadmin automatically when the platform-admin table is empty and both SUPERADMIN_EMAIL and SUPERADMIN_PASSWORD are configured in the local environment. The configured local account is superadmin@yopmail.com; its password is kept only in the ignored local .env, never in source code. Existing accounts (including inactive accounts) and passwords are preserved. A database advisory lock prevents competing initializers from creating duplicate seed accounts. Set SEED_SUPERADMIN=false to disable this independently of SEED_INITIAL_DATA. Business data does not prevent the first Superadmin from being seeded, and an existing Superadmin does not prevent empty-business seeding. `npm run db:init` applies schema setup and both seed checks. The manual `npm run superadmin:create` command remains available for explicit additional provisioning. Rotate the initial password using Password security after signing in; bootstrap credentials can then be removed from deployment configuration without affecting the existing account.
 
 ## Routes
 
@@ -168,3 +168,13 @@ node --env-file=.env --test --test-isolation=none tests/medicine-search.integrat
 ```
 
 The integration check creates its fixtures inside one uncommitted transaction and always rolls it back. It does not publish persistent test stores or modify existing stock.
+
+## India geography and partner applications
+
+`src/data/india-geography.json` is an India-only snapshot copied read-only from the local `linkstack.in` catalog (`geo_countries`, `geo_states`, `geo_cities`). Source IDs and parent relationships are retained: India 101, Uttar Pradesh 4022. It includes 1 country, 36 states/union territories and 4,199 cities (618 in UP). The API never connects to the source database at runtime and no database credentials are bundled in JSON.
+
+Initialization (`npm start`, `npm run dev`, or `npm run db:init`) creates the additive catalog tables `geo_country`, `geo_state`, `geo_city` and `partner_applications` if missing. A database advisory lock serializes catalog seeding; transaction-backed batches insert missing IDs only. Existing rows, local edits and local additions survive restarts. A partial catalog is repaired on restart. Business and Superadmin empty-data seed rules remain independent.
+
+The landing footer links to `/become-a-partner`. Country and state are fixed to India / Uttar Pradesh, and `GET /public/partner-locations` supplies database-backed cities. `POST /public/partner-applications` validates location ancestry, phone, consent and work details; applicant-supplied review fields are forbidden. Set `LANDING_ORIGIN` to the exact public landing origin in production. The public intake is rate limited and supports idempotent retries using a UUID submission key. One application per email is accepted. Applications do not create login accounts or send notifications.
+
+Only an active platform session may use `GET /platform/partner-applications` (optional `page`, `cityId`, `status`), `GET /platform/partner-applications/:id` and `PATCH /platform/partner-applications/:id`. The Superadmin Partner applications section supports manual review, status, private notes and interview times in IST. Updates require `expectedVersion`; stale changes return 409. Public callers and business-admin cookies cannot read or review applicants. No automated applicant ranking or selection is performed. Interview scheduling records a date/time only; contact applicants separately.

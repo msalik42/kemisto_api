@@ -11,6 +11,7 @@ import {
 import { getState, command } from "../controllers/PlatformController.js";
 import * as platformBusiness from "../controllers/PlatformBusinessController.js";
 import { registrationAvailability } from "../controllers/SubdomainController.js";
+import * as partners from "../controllers/PartnerApplicationController.js";
 const router = Router(),
   auth = AuthController("platform"),
   account = AccountController("platform"),
@@ -27,6 +28,9 @@ router.post(
 router.get("/auth/me", authenticate, auth.me);
 router.post("/auth/logout", authenticate, auth.logout);
 router.use(authenticate);
+router.get("/partner-applications", partners.list);
+router.get("/partner-applications/:id", partners.detail);
+router.patch("/partner-applications/:id", partners.review);
 router.get("/subdomain", subdomainLimiter, registrationAvailability);
 router.post("/businesses", platformProvisionLimiter, platformBusiness.create);
 router.get("/state", getState);

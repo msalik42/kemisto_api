@@ -27,7 +27,7 @@ export const qrPrintSchema = z
         (codes) => new Set(codes).size === codes.length,
         "Choose each code once.",
       ),
-    layout: z.enum(["A5", "A4-4"]).default("A5"),
+    layout: z.enum(["A5", "A4-1", "A4-2", "A4-4"]).default("A5"),
   })
   .strict();
 export const qrListSchema = z

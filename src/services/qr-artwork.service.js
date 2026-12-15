@@ -42,12 +42,21 @@ export async function qrDisplaySvg(code) {
   <text x="210" y="576" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="11" fill="#fff">kemisto.com</text></svg>`;
 }
 export async function qrPrintPdf(codes, layout) {
+  const layouts = {
+    A5: { size: "A5", orientation: "portrait", columns: 1, rows: 1 },
+    "A4-1": { size: "A4", orientation: "portrait", columns: 1, rows: 1 },
+    "A4-2": { size: "A4", orientation: "landscape", columns: 2, rows: 1 },
+    "A4-4": { size: "A4", orientation: "portrait", columns: 2, rows: 2 },
+  };
+  const config = layouts[layout];
+  if (!config) throw new Error("Unsupported QR print layout");
   const [{ default: PDFDocument }, { default: SVGtoPDF }] = await Promise.all([
     import("pdfkit"),
     import("svg-to-pdfkit"),
   ]);
   const doc = new PDFDocument({
-    size: layout === "A5" ? "A5" : "A4",
+    size: config.size,
+    layout: config.orientation,
     margin: 0,
     autoFirstPage: false,
     info: { Title: "Kemisto QR counter displays", Author: "Kemisto.com" },
@@ -60,22 +69,30 @@ export async function qrPrintPdf(codes, layout) {
     doc.on("error", reject);
   });
   try {
-    const perPage = layout === "A5" ? 1 : 4;
+    const perPage = config.columns * config.rows;
     for (let i = 0; i < codes.length; i++) {
       if (i % perPage === 0) doc.addPage();
       const margin = 14,
         gap = 12;
       const cellWidth =
-        layout === "A5"
-          ? doc.page.width - margin * 2
-          : (doc.page.width - margin * 2 - gap) / 2;
-      const height = (cellWidth * 594) / 420;
-      const x = margin + (layout === "A5" ? 0 : (i % 2) * (cellWidth + gap));
+        (doc.page.width - margin * 2 - gap * (config.columns - 1)) /
+        config.columns;
+      const cellHeight =
+        (doc.page.height - margin * 2 - gap * (config.rows - 1)) / config.rows;
+      const scale = Math.min(cellWidth / 420, cellHeight / 594);
+      const width = 420 * scale,
+        height = 594 * scale;
+      const slot = i % perPage;
+      const x =
+        margin +
+        (slot % config.columns) * (cellWidth + gap) +
+        (cellWidth - width) / 2;
       const y =
         margin +
-        (layout === "A5" ? 0 : Math.floor((i % 4) / 2) * (height + gap));
+        Math.floor(slot / config.columns) * (cellHeight + gap) +
+        (cellHeight - height) / 2;
       SVGtoPDF(doc, await qrDisplaySvg(codes[i].code), x, y, {
-        width: cellWidth,
+        width,
         height,
         preserveAspectRatio: "xMidYMid meet",
       });

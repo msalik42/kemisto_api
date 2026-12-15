@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { Op } from "sequelize";
 import nodemailer from "nodemailer";
 import db from "../config/database.js";
+import { logError } from "../utils/logger.js";
 import {
   AccountToken,
   MailMessage,
@@ -130,7 +131,9 @@ export async function deliverMail() {
       sent++;
     } catch (error) {
       await mail.increment("attempts");
-      console.error("Mail delivery failed:", error.code || "SMTP_ERROR");
+      logError("Mail delivery failed", error, {
+        code: error?.code || "SMTP_ERROR",
+      });
     }
   }
   return { configured: true, sent };

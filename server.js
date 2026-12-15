@@ -1,6 +1,7 @@
 import { app } from "./src/app.js";
 import db from "./src/config/database.js";
 import { initializeApplication } from "./src/services/initialize.service.js";
+import { logError } from "./src/utils/logger.js";
 for (const name of ["ADMIN_ORIGIN", "SUPERADMIN_ORIGIN"]) {
   if (!process.env[name]) throw new Error(name + " is required.");
   new URL(process.env[name]);
@@ -27,3 +28,6 @@ async function shutdown() {
 }
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);
+process.on("unhandledRejection", (reason) => {
+  logError("Unhandled promise rejection", reason);
+});

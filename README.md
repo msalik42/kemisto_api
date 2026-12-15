@@ -203,3 +203,18 @@ Google signup always skips phone OTP, requires a valid Indian mobile number (+91
 For password signup, set `REGISTRATION_PHONE_OTP_ENABLED=false` to create the business, first pharmacy, Owner and business session directly from `POST /auth/register`, with the usual phone validation, unique email/subdomain checks and Google token verification. No WhatsApp provider or OTP secret is required in this mode. Phone verification dates stay null; WhatsApp consent is never inferred. The response is HTTP 201 with `registrationComplete: true` and an HttpOnly business cookie, never a session token. `GET /auth/register/options` reports the password-signup mode. Admin always shows two steps and hides OTP consent for Google signup. Stale verify/resend requests are rejected while disabled.
 
 Remove the setting or set it to `true` and restart API to restore WhatsApp OTP for password signup (including provider/secret configuration). The default is verification enabled. Superadmin authentication is unchanged. This does not mark existing phone numbers verified.
+
+
+## Permanent QR inventory
+
+`qr_codes` stores a unique random ten-character public code, optional pharmacy ID, Unassigned/Assigned/Disabled status, revision and assignment metadata. `qr_code_assignment_history` records generation, assignment, reassignment and disable/enable actions. No batch ID is required. New tables are added idempotently at startup or using `npm run db:migrate`; existing pharmacy QR settings are retained for compatibility but no longer control printed displays.
+
+Superadmin-only endpoints: GET/POST `/platform/qr-codes`, PATCH `/platform/qr-codes/:code` with `{ revision, pharmacyId, disabled }`, GET `/:code/history`, GET `/:code/artwork`, and POST `/platform/qr-codes/print` with `{ codes: ["..."], layout: "A5" | "A4-4" }`. Generate uses `{ quantity: 1..100 }`; listing is searchable and paginated (25/page). Selection is limited to 100 unique codes. Mutations use row locks, revisions and transactional history. Print returns a vector PDF, never pharmacy-specific text.
+
+Business users may only GET `/business/qr-codes?storeId=...`, GET `/business/qr-codes/:code/artwork` and POST `/business/qr-codes/print` for their own assigned codes. There is no business mapping endpoint. Realm-specific cookies and origin checks apply.
+
+`GET /public/qr-codes/:code` returns only resolver state and the current published active branch URL. The landing app handles `/q/:code` with a non-cacheable 302. Redirect destinations are constructed from validated subdomains, not user-entered URLs. Disabled, unassigned, missing and unavailable destinations never redirect. No paid subscription state is fabricated or modified.
+
+Install `qrcode pdfkit svg-to-pdfkit` in this API folder for artwork/PDF exports. Set `QR_PUBLIC_ORIGIN=https://kemisto.com` before printing production displays. Development default is `http://localhost:3000`; those displays cannot be used on customers' phones. Keep the public origin permanent after printing. `BASE_DOMAIN` and `STOREFRONT_ORIGIN` determine the current destination, including local ports.
+
+PDFs: A5 one display/page or four labels per A4 page. Print at actual size, retain the quiet zone and scan-test a physical proof before a large print run. Test the MySQL flow with `QR_DB_INTEGRATION=1 node --env-file=.env --test --test-isolation=none tests/qr-codes.integration.test.js`; test records are rolled back.

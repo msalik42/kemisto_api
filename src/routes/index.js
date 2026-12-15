@@ -15,7 +15,9 @@ import { publicSearchLimiter } from "../config/rateLimiters.js";
 import { partnerLocations } from "../services/geography.service.js";
 import { submit as submitPartner } from "../controllers/PartnerApplicationController.js";
 import { partnerApplicationLimiter } from "../config/rateLimiters.js";
+import { resolve as resolveQr } from "../controllers/QrCodeController.js";
 const router = Router();
+router.get("/public/qr-codes/:code", publicSearchLimiter, resolveQr);
 router.post(
   "/public/partner-applications",
   partnerApplicationLimiter,

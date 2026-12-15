@@ -18,7 +18,10 @@
     "helmet": "^8.1.0",
     "mysql2": "^3.14.0",
     "nodemailer": "^9.0.5",
+    "pdfkit": "^0.17.2",
+    "qrcode": "^1.5.4",
     "sequelize": "^6.37.7",
+    "svg-to-pdfkit": "^0.1.8",
     "zod": "^3.24.0"
   },
   "overrides": {

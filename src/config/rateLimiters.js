@@ -79,6 +79,26 @@ export const platformProvisionLimiter = rateLimit({
   legacyHeaders: false,
   message: { message: "Too many new accounts. Please try again later." },
 });
+export const qrGenerationLimiter = rateLimit({
+  windowMs: 3600000,
+  limit: 30,
+  keyGenerator: (req) => String(req.owner.id),
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    message: "Too many QR generation requests. Please try again later.",
+  },
+});
+export const qrPrintLimiter = rateLimit({
+  windowMs: 60000,
+  limit: 20,
+  keyGenerator: (req) => req.realm + ":" + req.owner.id,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    message: "Too many print requests. Please wait a minute and try again.",
+  },
+});
 
 export const partnerApplicationLimiter = rateLimit({
   windowMs: 3600000,

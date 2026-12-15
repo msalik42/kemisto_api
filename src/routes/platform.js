@@ -12,6 +12,8 @@ import { getState, command } from "../controllers/PlatformController.js";
 import * as platformBusiness from "../controllers/PlatformBusinessController.js";
 import { registrationAvailability } from "../controllers/SubdomainController.js";
 import * as partners from "../controllers/PartnerApplicationController.js";
+import * as qr from "../controllers/QrCodeController.js";
+import { qrGenerationLimiter, qrPrintLimiter } from "../config/rateLimiters.js";
 const router = Router(),
   auth = AuthController("platform"),
   account = AccountController("platform"),
@@ -28,6 +30,12 @@ router.post(
 router.get("/auth/me", authenticate, auth.me);
 router.post("/auth/logout", authenticate, auth.logout);
 router.use(authenticate);
+router.get("/qr-codes", qr.list);
+router.post("/qr-codes", qrGenerationLimiter, qr.generate);
+router.post("/qr-codes/print", qrPrintLimiter, qr.print);
+router.patch("/qr-codes/:code", qr.update);
+router.get("/qr-codes/:code/history", qr.history);
+router.get("/qr-codes/:code/artwork", qr.artwork);
 router.get("/partner-applications", partners.list);
 router.get("/partner-applications/:id", partners.detail);
 router.patch("/partner-applications/:id", partners.review);

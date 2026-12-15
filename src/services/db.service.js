@@ -29,6 +29,8 @@ export async function syncDB() {
     "AgentCredential",
     "SyncRun",
     "RegistrationChallenge",
+    "QrCode",
+    "QrCodeAssignmentHistory",
   ];
   for (const name of ordered) await models[name].sync();
   const q = db.getQueryInterface();
